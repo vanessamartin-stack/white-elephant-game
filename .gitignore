@@ -32,4 +32,5 @@ worker-configuration.d.ts
 
 # env files
 .env*
+.dev.vars
 !.env.example
