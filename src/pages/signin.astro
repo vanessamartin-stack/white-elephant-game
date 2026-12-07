@@ -1,0 +1,41 @@
+---
+// Email-only sign-in (see src/lib/auth.ts for the Okta TODO).
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { signIn, isAllowedEmail, normalizeEmail, ALLOWED_DOMAIN } from '../lib/auth';
+import { url } from '../lib/url';
+
+const nextRaw = Astro.url.searchParams.get('next') || '/';
+const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/';
+let error = '';
+let email = '';
+if (Astro.request.method === 'POST') {
+  const d = await Astro.request.formData();
+  email = normalizeEmail(d.get('email'));
+  if (!isAllowedEmail(email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
+  else {
+    await signIn(Astro, email);
+    return Astro.redirect(url(next), 303);
+  }
+}
+---
+<Base title="Sign in · White Elephant">
+  <main class="wrap on-dark">
+    <form method="post" class="card we-enter">
+      <a href={url('/')} class="brand"><Icon name="package" /><span class="wf-h6">White Elephant</span></a>
+      <h1 class="wf-h4" style="margin:0">Sign in</h1>
+      {error && <p class="we-msg cc-error" role="alert">{error}</p>}
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <label class="wf-input-label" for="email">Webflow email</label>
+        <input class="we-field" id="email" name="email" type="email" required autocomplete="email" placeholder={`you@${ALLOWED_DOMAIN}`} value={email} />
+        <span class="wf-paragraph-xs" style="color:var(--fg-2)">Only @{ALLOWED_DOMAIN} addresses can sign in.</span>
+      </div>
+      <button class="wf-btn" type="submit">Sign in →</button>
+    </form>
+  </main>
+</Base>
+<style>
+  .wrap { min-height: 100vh; display: grid; place-items: center; background: var(--wf-blue-900); padding: var(--space-5); box-sizing: border-box; }
+  .card { width: 100%; max-width: 420px; background: var(--white); color: var(--ink); border-radius: var(--radius-lg); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); box-sizing: border-box; }
+  .brand { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); text-decoration: none; }
+</style>

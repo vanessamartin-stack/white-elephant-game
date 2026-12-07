@@ -1,0 +1,159 @@
+// Data access and game actions for games, players and gifts.
+import type { Sql } from './db';
+import { WhiteElephant, type GameState } from './game-logic';
+
+export type Status = 'registration' | 'live' | 'done';
+
+export interface Game {
+  id: number; year: number; name: string; date: string | null; spend_limit: number;
+  status: Status; turn_order: number[] | null; state: GameState | null; history: GameState[];
+}
+export interface Player { id: number; game_id: number; email: string; display_name: string }
+export interface Gift {
+  id: number; game_id: number; player_id: number; title: string; source_url: string;
+  image_url: string | null; price_confirmed: boolean;
+}
+export interface RosterRow extends Player { gift: Gift | null }
+
+const HISTORY_MAX = 200;
+
+const toDate = (d: unknown): string | null => {
+  if (!d) return null;
+  if (d instanceof Date) return d.toISOString().slice(0, 10);
+  return String(d).slice(0, 10);
+};
+const fixGame = (g: any): Game => ({ ...g, date: toDate(g.date), history: g.history || [] });
+
+/** The game shown on the public pages: the newest year. */
+export async function currentGame(sql: Sql): Promise<Game | null> {
+  const r = await sql`select * from games order by year desc limit 1`;
+  return r[0] ? fixGame(r[0]) : null;
+}
+export async function gameByYear(sql: Sql, year: number): Promise<Game | null> {
+  const r = await sql`select * from games where year = ${year}`;
+  return r[0] ? fixGame(r[0]) : null;
+}
+export async function gameById(sql: Sql, id: number): Promise<Game | null> {
+  const r = await sql`select * from games where id = ${id}`;
+  return r[0] ? fixGame(r[0]) : null;
+}
+export async function listGames(sql: Sql): Promise<Game[]> {
+  return (await sql`select * from games order by year desc`).map(fixGame);
+}
+
+export async function createGame(sql: Sql, year: number, name: string, date: string | null, spendLimit: number): Promise<Game> {
+  const r = await sql`insert into games (year, name, date, spend_limit) values (${year}, ${name}, ${date}, ${spendLimit}) returning *`;
+  return fixGame(r[0]);
+}
+export async function updateSettings(sql: Sql, id: number, name: string, date: string | null, spendLimit: number) {
+  await sql`update games set name = ${name}, date = ${date}, spend_limit = ${spendLimit}, updated_at = now() where id = ${id}`;
+}
+
+export async function roster(sql: Sql, gameId: number): Promise<RosterRow[]> {
+  const players = await sql<Player[]>`select id, game_id, email, display_name from players where game_id = ${gameId} order by created_at, id`;
+  const gifts = await sql<Gift[]>`select * from gifts where game_id = ${gameId}`;
+  const byPlayer = new Map(gifts.map((g) => [g.player_id, g]));
+  return players.map((p) => ({ ...p, gift: byPlayer.get(p.id) || null }));
+}
+
+export async function playerByEmail(sql: Sql, gameId: number, email: string): Promise<RosterRow | null> {
+  const r = await sql<Player[]>`select id, game_id, email, display_name from players where game_id = ${gameId} and email = ${email}`;
+  if (!r[0]) return null;
+  const g = await sql<Gift[]>`select * from gifts where player_id = ${r[0].id}`;
+  return { ...r[0], gift: g[0] || null };
+}
+
+export async function saveRegistration(sql: Sql, game: Game, email: string, displayName: string,
+  gift: { title: string; source_url: string; image_url: string | null; price_confirmed: boolean }) {
+  if (game.status !== 'registration') throw new Error('Gifts are locked. The game has started.');
+  return sql.begin(async (tx) => {
+    const p = await tx`insert into players (game_id, email, display_name) values (${game.id}, ${email}, ${displayName})
+      on conflict (game_id, email) do update set display_name = excluded.display_name returning id`;
+    const pid = p[0].id as number;
+    await tx`insert into gifts (game_id, player_id, title, source_url, image_url, price_confirmed)
+      values (${game.id}, ${pid}, ${gift.title}, ${gift.source_url}, ${gift.image_url}, ${gift.price_confirmed})
+      on conflict (game_id, player_id) do update set title = excluded.title, source_url = excluded.source_url,
+        image_url = excluded.image_url, price_confirmed = excluded.price_confirmed, updated_at = now()`;
+    return pid;
+  });
+}
+
+export async function removePlayer(sql: Sql, game: Game, playerId: number) {
+  if (game.status !== 'registration') throw new Error('Players can only be removed before the game starts.');
+  await sql`delete from players where id = ${playerId} and game_id = ${game.id}`;
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const buf = new Uint32Array(1); crypto.getRandomValues(buf);
+    const j = buf[0] % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export async function startGame(sql: Sql, game: Game) {
+  if (game.status !== 'registration') throw new Error('This game has already started.');
+  const rows = await roster(sql, game.id);
+  if (rows.length < 2) throw new Error('At least 2 players need to register.');
+  const missing = rows.filter((r) => !r.gift || !r.gift.price_confirmed).length;
+  if (missing) throw new Error(missing + ' player(s) still need to add a gift.');
+  const order = shuffle(rows);
+  // Gift numbers on the board are shuffled separately so No. 01 isn't Player 1's gift.
+  const gifts = shuffle(rows.map((r) => r.gift!));
+  const engine = new WhiteElephant(gifts.map((g) => ({ title: g.title, ref: g.id })), order.map((r) => r.display_name), order.map((r) => r.id));
+  const state = engine.fresh();
+  const res = await sql`update games set status = 'live', turn_order = ${sql.json(order.map((r) => r.id))},
+    state = ${sql.json(state as any)}, history = '[]'::jsonb, updated_at = now()
+    where id = ${game.id} and status = 'registration' returning id`;
+  if (!res.length) throw new Error('This game has already started.');
+}
+
+export type Move = { type: 'pick'; gift: number } | { type: 'keep' } | { type: 'undo' } | { type: 'skip' } | { type: 'reset' };
+
+export async function applyMove(sql: Sql, gameId: number, move: Move): Promise<GameState> {
+  return sql.begin(async (tx) => {
+    const r = await tx`select * from games where id = ${gameId} for update`;
+    const game = r[0] ? fixGame(r[0]) : null;
+    if (!game || !game.state) throw new Error('This game is not live.');
+    if (game.status === 'registration') throw new Error('This game is not live.');
+    const engine = new WhiteElephant();
+    const s = game.state;
+    let history = game.history;
+    let next: GameState | null = null;
+    if (move.type === 'undo') {
+      if (!history.length) throw new Error('Nothing to undo.');
+      next = history[history.length - 1];
+      history = history.slice(0, -1);
+    } else {
+      if (move.type === 'pick') next = engine.apply(s, Number(move.gift));
+      else if (move.type === 'keep') next = engine.keep(s);
+      else if (move.type === 'skip') next = engine.skip(s);
+      if (!next) throw new Error('That move is not allowed right now.');
+      history = history.concat([s]).slice(-HISTORY_MAX);
+    }
+    const status: Status = next.phase === 'done' ? 'done' : 'live';
+    await tx`update games set state = ${tx.json(next as any)}, history = ${tx.json(history as any)},
+      status = ${status}, updated_at = now() where id = ${gameId}`;
+    return next;
+  });
+}
+
+/** Board payload: state plus gift images by board id (image only for opened gifts). */
+export async function boardPayload(sql: Sql, game: Game) {
+  const s = game.state;
+  let images: Record<number, string | null> = {};
+  if (s) {
+    const refs = s.gifts.filter((g) => g.opened && g.ref != null).map((g) => g.ref as number);
+    if (refs.length) {
+      const rows = await sql`select id, image_url from gifts where id in ${sql(refs)}`;
+      const byRef = new Map(rows.map((r: any) => [r.id, r.image_url]));
+      for (const g of s.gifts) if (g.opened && g.ref != null) images[g.id] = byRef.get(g.ref) ? String(g.ref) : null;
+    }
+  }
+  return {
+    game: { id: game.id, year: game.year, name: game.name, status: game.status, spend_limit: game.spend_limit },
+    state: s, images, canUndo: game.history.length > 0,
+  };
+}

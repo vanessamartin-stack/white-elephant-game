@@ -1,0 +1,328 @@
+---
+// Live game board, made for a Zoom screen share. Viewers poll; admins drive moves.
+import Base from '../layouts/Base.astro';
+import Snow from '../components/Snow.astro';
+import { withDb } from '../lib/db';
+import { currentGame, gameByYear, boardPayload } from '../lib/games';
+import { getUser, isAdmin } from '../lib/auth';
+import { url } from '../lib/url';
+
+const year = Number(Astro.url.searchParams.get('year')) || 0;
+let payload: Awaited<ReturnType<typeof boardPayload>> | null = null;
+let error = '';
+try {
+  payload = await withDb(async (sql) => {
+    const g = year ? await gameByYear(sql, year) : await currentGame(sql);
+    return g ? boardPayload(sql, g) : null;
+  });
+} catch (e) {
+  console.error('game: db', e);
+  error = 'Could not reach the database.';
+}
+const admin = isAdmin(await getUser(Astro));
+const name = payload?.game.name ?? 'White Elephant';
+const trees = [
+  [-51,11,-20,18],[34,74,54,53],[76,130,103,31],[116,183,150,10],[203,261,232,24],[287,332,309,45],[349,402,375,32],[434,492,463,26],
+  [523,577,550,32],[566,623,594,27],[622,667,644,46],[703,757,730,31],[753,803,778,38],[817,871,844,30],[871,938,905,10],[965,1021,993,27],
+  [1038,1079,1059,52],[1088,1137,1113,40],[1150,1199,1174,40],[1230,1274,1252,48],[1306,1358,1332,35],[1367,1408,1387,51],
+];
+const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],[528,570,549,51],[691,718,705,78],[785,837,811,36],[919,963,941,48],[1074,1110,1092,62],[1175,1208,1192,66],[1301,1341,1321,56]];
+---
+<Base title={`Board · ${name}`}>
+  <div class="board on-dark" id="board"
+    data-base={url('/')} data-admin={admin ? '1' : ''} data-year={year || ''}
+    data-initial={JSON.stringify(payload)}>
+    <Snow count={40} fall={940} minSize={2} sizeRange={3} opacity={0.25} />
+    <svg viewBox="0 0 1440 130" preserveAspectRatio="none" class="forest" aria-hidden="true">
+      {trees.map(([a, b, c, d]) => <polygon points={`${a},118 ${b},118 ${c},${d}`} fill="#0055d4" opacity=".35" />)}
+      {front.map(([a, b, c, d]) => (
+        <>
+          <polygon points={`${a},122 ${b},122 ${c},${d}`} fill="#080808" opacity=".55" />
+          <polygon points={`${c},${d} ${c + 5},${d + 9} ${c - 5},${d + 9}`} fill="#ffffff" opacity=".9" />
+        </>
+      ))}
+      <path d="M0 118 Q360 106 720 114 T1440 110 L1440 130 L0 130 Z" fill="#ffffff" opacity=".92"></path>
+    </svg>
+
+    <div class="layout">
+      <main class="main">
+        <header class="head">
+          <div class="head-copy" aria-live="polite">
+            <span class="wf-caption" style="color:var(--wf-blue-300)" id="eyebrow">{name}</span>
+            <h1 class="wf-h4" style="margin:0" id="title">{error || (payload ? 'Loading the board…' : 'No game yet')}</h1>
+            <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100);max-width:44rem" id="hint">
+              {!payload && !error ? 'An admin needs to create and start this year\'s game.' : ''}
+            </p>
+          </div>
+          <div class="head-side">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+              <span class="wf-caption pill-solid" id="turn"></span>
+              <span class="wf-caption pill-line" id="opened"></span>
+            </div>
+            {admin && (
+              <div class="controls" id="controls">
+                <button class="wf-btn cc-small" type="button" id="keep-btn" hidden>Keep my gift</button>
+                <button class="wf-btn cc-small cc-secondary" type="button" id="skip-btn" hidden>Skip player</button>
+                <button class="wf-btn cc-small cc-secondary" type="button" id="undo-btn" disabled>Undo last move</button>
+              </div>
+            )}
+            <p class="wf-paragraph-xs" id="err" role="alert" style="margin:0;color:var(--wf-yellow-soft)"></p>
+          </div>
+        </header>
+        <div class="tiles" id="tiles"></div>
+      </main>
+
+      <aside class="side">
+        <section aria-label="Turn order" class="panel">
+          <h2 class="wf-h6" style="margin:0">Turn order</h2>
+          <ol class="order" id="order"></ol>
+        </section>
+        <section aria-label="Latest moves" class="panel">
+          <h2 class="wf-h6" style="margin:0">Latest moves</h2>
+          <div id="log" style="display:flex;flex-direction:column;gap:10px"></div>
+        </section>
+        <nav class="links wf-paragraph-xs">
+          <a href={url('/')}>Public page</a>
+          {admin && <a href={url('/admin')}>Admin</a>}
+        </nav>
+      </aside>
+    </div>
+  </div>
+</Base>
+
+<script>
+  type G = { id: number; title: string; opened: boolean; owner: number | null; steals: number; ref?: number };
+  type S = { n: number; active: number; next: number; blocked: number | null; phase: 'play' | 'final' | 'done'; log: string[]; gifts: G[]; names: string[] };
+  type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; canUndo: boolean };
+
+  const root = document.getElementById('board')!;
+  const base = root.dataset.base || '/';
+  const isAdmin = !!root.dataset.admin;
+  const year = root.dataset.year;
+  const $ = (id: string) => document.getElementById(id)!;
+  let data: Payload | null = JSON.parse(root.dataset.initial || 'null');
+  let busy = false;
+  let lastKey = '';
+  const seenOpen = new Set<number>();
+  let firstRender = true;
+
+  const wraps = [
+    { box: '#146ef5', lid: '#0055d4', rib: '#ffffff' },
+    { box: '#ffffff', lid: '#eeeeee', rib: '#146ef5' },
+    { box: '#222222', lid: '#363636', rib: '#ff6b00' },
+    { box: '#cee2ff', lid: '#6ca7ff', rib: '#0055d4' },
+    { box: '#0055d4', lid: '#146ef5', rib: '#ffffff' },
+    { box: '#ff6b00', lid: '#cc5600', rib: '#ffffff' },
+  ];
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  const two = (n: number) => (n < 10 ? '0' : '') + n;
+  const P = (s: S, i: number) => s.names?.[i] || 'Player ' + (i + 1);
+  const canSteal = (s: S, g: G) => g.opened && g.owner !== s.active && g.steals < 3 && g.id !== s.blocked;
+  const canSkip = (s: S) => s.phase === 'play' && s.blocked === null && s.active === s.next - 1 && s.active < s.n - 1;
+  const imgIcon = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/></svg>';
+
+  function render() {
+    if (!data) return;
+    const s = data.state;
+    $('eyebrow').textContent = data.game.name + (data.game.status === 'live' ? ' · Live' : data.game.status === 'done' ? ' · Finished' : '');
+    if (!s) {
+      $('title').textContent = 'The game has not started';
+      $('hint').textContent = 'Gifts appear here, wrapped, once the admin starts the game.';
+      $('turn').textContent = ''; $('opened').textContent = '';
+      $('tiles').innerHTML = ''; $('order').innerHTML = '';
+      $('log').innerHTML = '<p class="wf-paragraph-xs" style="margin:0;color:var(--wf-blue-100)">No moves yet.</p>';
+      return;
+    }
+    const key = JSON.stringify([s, data.canUndo, data.images]);
+    if (key === lastKey) return;
+    lastKey = key;
+    const N = s.n;
+    const opened = s.gifts.filter((g) => g.opened).length;
+
+    // Header
+    let title: string, hint: string, turn: string;
+    if (s.phase === 'play') {
+      const robbed = s.blocked !== null;
+      title = robbed ? P(s, s.active) + ', you got robbed. Pick again.' : P(s, s.active) + ' is up';
+      hint = robbed ? 'Open a wrapped gift or steal a different one. No taking back ' + s.gifts[s.blocked!].title + ' this turn.'
+        : opened === 0 ? 'Pick any wrapped gift to open it.' : "Open a wrapped gift or steal one that's already open.";
+      turn = 'Turn ' + Math.min(s.next, N) + ' of ' + N;
+    } else if (s.phase === 'final') {
+      title = P(s, 0) + ' gets the last word';
+      hint = 'Swap with anyone holding an unfrozen gift, or keep yours.';
+      turn = 'Final turn';
+    } else {
+      title = "That's a wrap";
+      hint = 'Every gift has a home. Happy holidays, everyone.';
+      turn = 'Game over';
+    }
+    $('title').textContent = title; $('hint').textContent = hint;
+    $('turn').textContent = turn; $('opened').textContent = opened + ' of ' + N + ' opened';
+
+    // Tiles
+    $('tiles').innerHTML = s.gifts.map((g) => {
+      const w = wraps[(g.id * 5) % 6];
+      const frozen = g.steals >= 3;
+      const blocked = s.phase === 'play' && g.opened && g.id === s.blocked;
+      let canAct = false;
+      if (s.phase === 'play') canAct = !g.opened || canSteal(s, g);
+      if (s.phase === 'final') canAct = g.opened && g.owner !== 0 && !frozen;
+      const actionable = canAct && isAdmin;
+      const num = two(g.id + 1);
+      let status = 'Wrapped', chipBg = 'transparent', chipFg = '#5a5a5a';
+      if (!g.opened) status = canAct ? (isAdmin ? 'Click to open' : 'Up for grabs') : 'Wrapped';
+      else if (frozen) { status = 'Frozen'; chipBg = '#001535'; chipFg = '#ffffff'; }
+      else if (blocked) { status = "Can't steal back"; chipBg = '#eeeeee'; chipFg = '#5a5a5a'; }
+      else if (s.phase === 'final' && g.owner === 0) { status = P(s, 0) + ' holds'; chipBg = '#ffefd0'; chipFg = '#6e4800'; }
+      else if (canAct) { status = s.phase === 'final' ? 'Swap' : 'Steal'; chipBg = '#146ef5'; chipFg = '#ffffff'; }
+      else status = 'Kept';
+      const dis = actionable ? '' : ' disabled';
+      if (!g.opened) {
+        return `<button type="button" class="we-tile we-wrapped" data-gift="${g.id}"${dis} aria-label="Gift number ${num}, wrapped. ${esc(status)}">
+          <span class="wf-caption-mono t-num">No. ${num}</span>
+          <span class="t-box" style="background:${w.box}"></span>
+          <span class="t-lid" style="background:${w.lid}"></span>
+          <span class="t-rib" style="background:${w.rib}"></span>
+          <span class="we-bow"><span class="bow l" style="border-color:${w.rib}"></span><span class="bow r" style="border-color:${w.rib}"></span></span>
+          <span class="wf-caption t-cta" style="color:${canAct ? '#ffffff' : '#cee2ff'}">${esc(status)}</span>
+        </button>`;
+      }
+      const reveal = !firstRender && !seenOpen.has(g.id) ? ' we-reveal' : '';
+      const border = frozen ? '3px solid #6ca7ff' : (s.phase === 'final' && g.owner === 0 ? '3px solid #ffae13' : '1px solid #e0e0e0');
+      const ref = data!.images[String(g.id)];
+      const img = ref ? `<img src="${base}api/gift-image/${encodeURIComponent(ref)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+      const pips = [0, 1, 2].map((k) => `<span class="pip" style="background:${k < g.steals ? '#146ef5' : '#d8d8d8'}"></span>`).join('');
+      return `<button type="button" class="we-tile we-open${reveal}" data-gift="${g.id}"${dis} style="border:${border}" aria-label="${esc(g.title)}, with ${esc(P(s, g.owner!))}. ${esc(status)}">
+        <span class="o-img" style="background:${frozen ? '#eef5ff' : '#cee2ff'}">${imgIcon}<span class="wf-caption">Gift image</span>${img}
+          <span class="wf-caption-mono o-num">No. ${num}</span></span>
+        <span class="o-body">
+          <span class="wf-paragraph-sm o-title">${esc(g.title)}</span>
+          <span class="wf-paragraph-xs" style="color:#5a5a5a">With ${esc(P(s, g.owner!))}</span>
+          <span class="o-pips">${pips}<span class="wf-paragraph-xs" style="color:#5a5a5a;margin-left:2px">${g.steals} of 3 steals</span></span>
+          <span class="wf-caption o-chip" style="background:${chipBg};color:${chipFg}">${esc(status)}</span>
+        </span>
+      </button>`;
+    }).join('');
+    s.gifts.forEach((g) => { if (g.opened) seenOpen.add(g.id); else seenOpen.delete(g.id); });
+    firstRender = false;
+
+    // Turn order
+    $('order').innerHTML = Array.from({ length: N }, (_, i) => {
+      const holds = s.gifts.find((g) => g.owner === i);
+      const up = (s.phase === 'play' || s.phase === 'final') && s.active === i;
+      let note = holds ? holds.title : 'Waiting';
+      if (up) note = s.phase === 'final' ? 'Last word' : s.blocked !== null ? 'Picks again' : 'Up now';
+      return `<li class="${up ? 'up' : ''}"><span class="wf-caption-mono o-n">${two(i + 1)}</span>
+        <span class="wf-paragraph-sm o-name">${esc(P(s, i))}</span>
+        <span class="wf-paragraph-xs o-note" style="color:${up ? '#ffffff' : holds ? '#cee2ff' : '#898989'}">${esc(note)}</span></li>`;
+    }).join('');
+
+    // Log
+    $('log').innerHTML = s.log.length
+      ? s.log.slice(0, 5).map((t, i) => `<p class="wf-paragraph-xs" style="margin:0;color:${i === 0 ? '#ffffff' : '#cee2ff'}">${esc(t)}</p>`).join('')
+      : `<p class="wf-paragraph-xs" style="margin:0;color:#cee2ff">No moves yet. ${esc(P(s, 0))} opens the first gift.</p>`;
+
+    // Admin controls
+    if (isAdmin) {
+      ($('keep-btn') as HTMLButtonElement).hidden = s.phase !== 'final';
+      ($('skip-btn') as HTMLButtonElement).hidden = !canSkip(s);
+      ($('undo-btn') as HTMLButtonElement).disabled = !data.canUndo;
+    }
+  }
+
+  async function refresh() {
+    if (busy || document.hidden) return;
+    try {
+      const r = await fetch(base + 'api/game/state' + (year ? '?year=' + year : ''), { cache: 'no-store' });
+      if (r.ok) { data = await r.json(); render(); $('err').textContent = ''; }
+    } catch { /* keep the last board on screen */ }
+  }
+
+  async function move(body: Record<string, unknown>) {
+    if (!data || busy) return;
+    busy = true;
+    $('err').textContent = '';
+    try {
+      const r = await fetch(base + 'api/admin/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameId: data.game.id, ...body }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) $('err').textContent = j.error || 'That move did not save. Try again.';
+      else { data = j; render(); }
+    } catch { $('err').textContent = 'That move did not save. Check the connection and try again.'; }
+    busy = false;
+  }
+
+  if (isAdmin) {
+    $('tiles').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button[data-gift]') as HTMLButtonElement | null;
+      if (b && !b.disabled) move({ type: 'pick', gift: Number(b.dataset.gift) });
+    });
+    $('keep-btn').addEventListener('click', () => move({ type: 'keep' }));
+    $('skip-btn').addEventListener('click', () => { if (confirm('Skip this player for now? They move to the end of the turn order.')) move({ type: 'skip' }); });
+    $('undo-btn').addEventListener('click', () => move({ type: 'undo' }));
+  }
+
+  render();
+  setInterval(refresh, 2000);
+  document.addEventListener('visibilitychange', refresh);
+</script>
+
+<style>
+  .board { position: relative; min-height: 100vh; overflow: hidden; box-sizing: border-box; padding: 32px 32px 150px; background: var(--wf-blue-900); color: var(--white); }
+  .forest { position: absolute; left: 0; bottom: 0; width: 100%; height: 130px; z-index: 0; display: block; }
+  .layout { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; max-width: 1600px; margin: 0 auto; }
+  .main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 24px; min-height: 120px; }
+  .head-copy { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 360px; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex: none; }
+  .pill-solid { padding: 8px 12px; border-radius: var(--radius-pill); background: var(--white); color: var(--ink); }
+  .pill-solid:empty, .pill-line:empty { display: none; }
+  .pill-line { padding: 8px 12px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 40%, transparent); color: var(--white); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .controls [hidden] { display: none; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .panel { padding: 20px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--white) 6%, transparent); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 18%, transparent); display: flex; flex-direction: column; gap: 12px; }
+  .links { display: flex; gap: var(--space-4); }
+  .links a { color: var(--wf-blue-100); }
+  .links a:hover { color: var(--white); }
+  .order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .head-side { align-items: flex-start; } }
+  @media (max-width: 560px) { .board { padding: 20px 16px 140px; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+
+  .board :global(.order li) { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: 4px; }
+  .board :global(.order li.up) { background: var(--wf-blue); }
+  .board :global(.o-n) { width: 22px; flex: none; color: var(--wf-blue-300); }
+  .board :global(.order li.up .o-n) { color: var(--white); }
+  .board :global(.o-name) { flex: none; max-width: 110px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--white); }
+  .board :global(.order li.up .o-name) { font-weight: 600; }
+  .board :global(.o-note) { flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  .board :global(.we-tile) { position: relative; display: block; width: 100%; height: 280px; padding: 0; margin: 0; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
+  .board :global(.we-tile:disabled) { cursor: default; }
+  .board :global(.we-tile:not(:disabled):hover) { transform: translateY(-6px); box-shadow: 0 24px 48px color-mix(in srgb, var(--ink) 35%, transparent); }
+  .board :global(.we-tile:not(:disabled):active) { transform: scale(0.97); }
+  .board :global(.we-tile:focus-visible) { outline: 3px solid var(--wf-blue-300); outline-offset: 3px; }
+  .board :global(.we-wrapped) { background: color-mix(in srgb, var(--white) 6%, transparent); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 18%, transparent); color: var(--white); }
+  .board :global(.t-num) { position: absolute; left: 12px; top: 12px; padding: 4px 8px; border-radius: 4px; background: var(--white); color: var(--ink); }
+  .board :global(.t-box) { position: absolute; left: 24px; right: 24px; top: 112px; bottom: 60px; border-radius: 6px; }
+  .board :global(.t-lid) { position: absolute; left: 16px; right: 16px; top: 98px; height: 30px; border-radius: 4px; }
+  .board :global(.t-rib) { position: absolute; left: calc(50% - 8px); width: 16px; top: 98px; bottom: 60px; }
+  .board :global(.we-bow) { position: absolute; left: calc(50% - 34px); top: 66px; width: 68px; height: 34px; animation: weBow 2.8s ease-in-out infinite; transform-origin: 50% 100%; }
+  .board :global(.we-wrapped:not(:disabled):hover .we-bow) { animation-duration: .6s; }
+  .board :global(.bow) { position: absolute; top: 0; width: 32px; height: 28px; border: 7px solid; box-sizing: border-box; }
+  .board :global(.bow.l) { left: 0; border-radius: 50% 50% 4px 50%; transform: rotate(-16deg); }
+  .board :global(.bow.r) { right: 0; border-radius: 50% 50% 50% 4px; transform: rotate(16deg); }
+  .board :global(.t-cta) { position: absolute; left: 12px; right: 12px; bottom: 18px; text-align: center; }
+  .board :global(.we-open) { background: var(--white); color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+  .board :global(.o-img) { position: relative; height: 128px; width: 100%; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--wf-blue-600); }
+  .board :global(.o-img img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--white); }
+  .board :global(.o-num) { position: absolute; left: 10px; top: 10px; padding: 3px 6px; border-radius: 4px; background: var(--white); color: var(--wf-gray-700); z-index: 1; }
+  .board :global(.o-body) { display: flex; flex-direction: column; gap: 4px; padding: 12px; flex: 1 1 auto; min-height: 0; }
+  .board :global(.o-title) { font-weight: 600; color: var(--ink); line-height: 1.4; height: 40px; overflow: hidden; }
+  .board :global(.o-pips) { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+  .board :global(.pip) { width: 8px; height: 8px; border-radius: 50%; }
+  .board :global(.o-chip) { align-self: flex-start; padding: 5px 10px; border-radius: var(--radius-pill); }
+  .board :global(.we-reveal) { animation: weReveal 400ms var(--ease-out); }
+  @keyframes weBow { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-4deg); } }
+  @keyframes weReveal { from { transform: scale(.95) rotateY(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>

@@ -1,0 +1,14 @@
+---
+// Falling snow. Deterministic flake positions so server and client agree.
+interface Props { count?: number; fall?: number; minSize?: number; sizeRange?: number; opacity?: number }
+const { count = 48, fall = 900, minSize = 2, sizeRange = 4, opacity = 0.35 } = Astro.props;
+const flakes = Array.from({ length: count }, (_, i) => {
+  const r = (k: number) => { const x = Math.sin((i + 1) * k) * 10000; return x - Math.floor(x); };
+  const size = minSize + Math.round(r(12.9) * sizeRange);
+  const dur = 9 + r(78.2) * 11;
+  return `left:${(r(3.7) * 100).toFixed(2)}%;width:${size}px;height:${size}px;opacity:${(opacity + r(5.1) * 0.55).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${(r(9.3) * dur).toFixed(1)}s;--drift:${Math.round(r(4.4) * 60 - 20)}px`;
+});
+---
+<div class="we-snow" style={`--fall:${fall}px`} aria-hidden="true">
+  {flakes.map((s) => <span class="we-flake" style={s}></span>)}
+</div>

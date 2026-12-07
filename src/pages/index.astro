@@ -1,0 +1,156 @@
+---
+import Base from '../layouts/Base.astro';
+import Snow from '../components/Snow.astro';
+import Icon from '../components/Icon.astro';
+import HeroScene from '../components/HeroScene.astro';
+import Mittens from '../components/Mittens.astro';
+import { withDb } from '../lib/db';
+import { currentGame, type Game } from '../lib/games';
+import { getUser, isAdmin } from '../lib/auth';
+import { longDate, shortDate } from '../lib/format';
+import { url } from '../lib/url';
+
+let game: Game | null = null;
+try { game = await withDb((sql) => currentGame(sql)); } catch (e) { console.error('landing: db', e); }
+const user = await getUser(Astro);
+const admin = isAdmin(user);
+
+const name = game?.name ?? 'White Elephant 2026';
+const limit = game?.spend_limit ?? 25;
+const day = longDate(game?.date) ?? 'Thursday, Dec 17';
+const deadline = shortDate(game?.date) ?? 'December 17';
+const live = game && game.status !== 'registration';
+const ctaHref = live ? url('/game') : url('/register');
+const ctaText = live ? 'Watch the game board →' : 'Register and add your gift →';
+
+const steps = [
+  ['01', 'Register with your Webflow email', 'Sign in with your @webflow.com address. Your spot in the turn order stays secret until the game starts.'],
+  ['02', "Pick a gift. Don't buy it yet.", 'Paste an image link of the gift you plan to bring. Swap it as often as you like until the admin starts the game.'],
+  ['03', 'Join the Zoom and play', 'One shared screen runs the game. Gifts unwrap live, steals land on the board, and everyone watches it unfold together.'],
+];
+const rules = [
+  ['Open or steal', 'On your turn, unwrap a new gift or take an opened one from another player.'],
+  ['Robbed? Go again', 'Lose your gift and you pick right away. Open a new one or steal a different one.'],
+  ['No instant revenge', "You can't steal back the gift someone took from you on the turn before."],
+  ['Three steals, then frozen', 'After its third steal, a gift freezes and stays with whoever holds it.'],
+  ['Player 1 gets the last word', 'Once everyone has gone, Player 1 can swap with anyone holding an unfrozen gift.'],
+  ['Random order', 'The turn order shuffles the moment the admin starts the game. No early lobbying.'],
+];
+---
+<Base title={name}>
+  <header class="hero on-dark">
+    <Snow count={48} fall={900} />
+    <nav aria-label="Main" class="we-wrap nav">
+      <a href={url('/')} class="brand" aria-current="page"><Icon name="package" /><span class="wf-h6">White Elephant</span></a>
+      <div class="nav-links">
+        <a class="nav-link wf-paragraph-sm" href="#how">How it works</a>
+        <a class="nav-link wf-paragraph-sm" href="#rules">Rules</a>
+        {live && <a class="nav-link wf-paragraph-sm" href={url('/game')}>Game board</a>}
+        {admin && <a class="nav-link wf-paragraph-sm" href={url('/admin')}>Admin</a>}
+        <a class="wf-btn" href={url('/register')}>{user ? 'My gift' : 'Register'}</a>
+      </div>
+    </nav>
+
+    <div class="we-wrap hero-grid">
+      <div class="hero-copy we-enter">
+        <p class="wf-eyebrow" style="margin:0;color:var(--wf-blue-100)">Webflow Solutions Engineering holiday party</p>
+        <h1 class="wf-h1" style="margin:0">{name}</h1>
+        <p class="wf-paragraph-xl" style="margin:0;color:var(--wf-blue-100);max-width:34rem">Bring a gift worth ${limit} or less. Open one, or steal someone else's. Three steals and it's frozen for good.</p>
+        <ul class="chips">
+          <li class="wf-caption">{day}</li>
+          <li class="wf-caption chip-muted">[Time] on Zoom</li>
+          <li class="wf-caption">${limit} spend limit</li>
+        </ul>
+        <div class="actions">
+          <a class="wf-btn" href={ctaHref}>{ctaText}</a>
+          <a class="wf-btn cc-secondary" href="#rules">Read the rules</a>
+        </div>
+      </div>
+      <HeroScene />
+    </div>
+    <svg viewBox="0 0 1440 80" preserveAspectRatio="none" class="hero-edge" aria-hidden="true">
+      <path d="M0 40 Q180 0 360 30 T720 28 T1080 22 T1440 34 L1440 80 L0 80 Z" fill="#ffffff"></path>
+    </svg>
+  </header>
+
+  <section id="how" class="we-wrap how">
+    <div style="display:flex;flex-direction:column;gap:var(--space-3);max-width:44rem">
+      <p class="wf-eyebrow" style="margin:0;color:var(--fg-2)">Three steps</p>
+      <h2 class="wf-h2" style="margin:0">Register now. Shop later.</h2>
+    </div>
+    <div class="steps">
+      {steps.map(([n, h, p]) => (
+        <article class="step">
+          <span class="wf-caption-mono" style="color:var(--fg-accent-text)">{n}</span>
+          <h3 class="wf-h5" style="margin:0">{h}</h3>
+          <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">{p}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section id="rules" style="background:var(--bg-2)">
+    <div class="we-wrap rules">
+      <div style="display:flex;flex-direction:column;gap:var(--space-4)">
+        <p class="wf-eyebrow" style="margin:0;color:var(--fg-2)">The rules</p>
+        <h2 class="wf-h2" style="margin:0">How a turn works</h2>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2);max-width:28rem">Gifts stay wrapped until someone picks them. Every steal shows up on the board, so plan your heist in public.</p>
+        <div style="display:flex;align-items:baseline;gap:var(--space-3);padding-top:var(--space-5)">
+          <span class="wf-h1" style="color:var(--fg-accent-text)">${limit}</span>
+          <span class="wf-paragraph-sm" style="color:var(--fg-2)">USD spend limit per gift</span>
+        </div>
+      </div>
+      <ol class="rule-list">
+        {rules.map(([h, p]) => (
+          <li>
+            <h3 class="wf-h6" style="margin:0">{h}</h3>
+            <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">{p}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <section class="cta on-dark">
+    <Mittens />
+    <div class="we-wrap cta-row">
+      <div style="display:flex;flex-direction:column;gap:var(--space-3);max-width:40rem">
+        <h2 class="wf-h2" style="margin:0;color:var(--white)">Claim your spot before {deadline}.</h2>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100)">Registration closes when the game starts. Bring your poker face.</p>
+      </div>
+      <a class="wf-btn" href={ctaHref}>{ctaText}</a>
+    </div>
+  </section>
+
+  <footer class="we-wrap foot">
+    <span class="wf-paragraph-sm" style="color:var(--fg-2)">{name} · Webflow SE team</span>
+    <span class="wf-paragraph-sm" style="color:var(--fg-2)">Made in Webflow</span>
+  </footer>
+</Base>
+
+<style>
+  .hero { position: relative; overflow: hidden; background: var(--wf-blue-900); color: var(--white); }
+  .nav { position: relative; z-index: 1; padding-top: var(--space-5); padding-bottom: var(--space-5); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+  .brand { display: flex; align-items: center; gap: var(--space-2); color: var(--white); text-decoration: none; }
+  .brand:hover { color: var(--white); }
+  .nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); }
+  .nav-link { color: var(--wf-blue-100); text-decoration: none; transition: color 160ms var(--ease-out); }
+  .nav-link:hover { color: var(--white); }
+  .hero-grid { position: relative; z-index: 1; padding-top: var(--space-8); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: var(--space-7); align-items: end; }
+  .hero-copy { display: flex; flex-direction: column; gap: var(--space-5); padding-bottom: var(--space-10); }
+  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .chips li { padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--wf-blue-100) 35%, transparent); border-radius: var(--radius-pill); }
+  .chip-muted { color: var(--wf-gray-400); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
+  .hero-edge { position: relative; z-index: 1; display: block; width: 100%; height: 80px; margin-top: -1px; }
+  .how { padding-top: var(--space-9); padding-bottom: var(--space-9); display: flex; flex-direction: column; gap: var(--space-7); }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
+  .step { border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+  .rules { padding-top: var(--space-9); padding-bottom: var(--space-9); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--space-7); }
+  .rule-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-6) var(--space-5); }
+  .rule-list li { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200); }
+  .cta { position: relative; overflow: hidden; background: var(--wf-blue-900); color: var(--white); }
+  .cta-row { padding-top: var(--space-7); padding-bottom: var(--space-9); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6); }
+  .foot { padding-top: var(--space-5); padding-bottom: var(--space-5); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); }
+  @media (max-width: 560px) { .hero-copy { padding-bottom: var(--space-6); } .nav-links { gap: var(--space-4); } }
+</style>

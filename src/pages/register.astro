@@ -1,0 +1,223 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Hearth from '../components/Hearth.astro';
+import { withDb, DbConfigError } from '../lib/db';
+import { currentGame, playerByEmail, saveRegistration, type Game, type RosterRow } from '../lib/games';
+import { getUser, signIn, isAllowedEmail, normalizeEmail, isAdmin, ALLOWED_DOMAIN } from '../lib/auth';
+import { resolveImageUrl, isHttpUrl } from '../lib/images';
+import { longDate } from '../lib/format';
+import { url } from '../lib/url';
+
+let user = await getUser(Astro);
+let game: Game | null = null;
+let me: RosterRow | null = null;
+let error = '';
+let saved = Astro.url.searchParams.get('saved') === '1';
+let dbDown = false;
+
+const form = { email: user?.email ?? '', name: '', title: '', link: '', price: false };
+
+try {
+  game = await withDb((sql) => currentGame(sql));
+} catch (e) {
+  dbDown = true;
+  console.error('register: db', e);
+  error = e instanceof DbConfigError ? 'The database is not configured yet. Ask an admin to set DATABASE_URL.' : 'Could not reach the database. Try again in a minute.';
+}
+
+if (Astro.request.method === 'POST' && game && !dbDown) {
+  const d = await Astro.request.formData();
+  form.email = normalizeEmail(user?.email ?? d.get('email'));
+  form.name = String(d.get('name') ?? '').trim().slice(0, 40);
+  form.title = String(d.get('title') ?? '').trim().slice(0, 80);
+  form.link = String(d.get('link') ?? '').trim().slice(0, 2000);
+  form.price = d.get('price') === 'on';
+
+  if (!isAllowedEmail(form.email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
+  else if (!form.name) error = 'Add the name you want on the board.';
+  else if (!form.title) error = 'Add a name for your gift.';
+  else if (!isHttpUrl(form.link)) error = 'Paste a link that starts with https://';
+  else if (!form.price) error = `Confirm your gift costs $${game.spend_limit} USD or less.`;
+  else if (game.status !== 'registration') error = 'Gifts are locked. The game has started.';
+
+  if (!error) {
+    try {
+      if (!user) user = await signIn(Astro, form.email);
+      const image = await resolveImageUrl(form.link);
+      const g = game;
+      await withDb((sql) => saveRegistration(sql, g, user!.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true }));
+      return Astro.redirect(url('/register?saved=1'), 303);
+    } catch (e) {
+      console.error('register: save', e);
+      error = e instanceof Error && e.message.startsWith('Gifts are locked') ? e.message : 'Your gift did not save. Try again.';
+    }
+  }
+}
+
+if (user && game && !dbDown) {
+  try {
+    const g = game;
+    me = await withDb((sql) => playerByEmail(sql, g.id, user!.email));
+  } catch (e) { console.error('register: load', e); }
+  if (me && Astro.request.method !== 'POST') {
+    form.name = me.display_name;
+    form.title = me.gift?.title ?? '';
+    form.link = me.gift?.source_url ?? '';
+    form.price = !!me.gift?.price_confirmed;
+  }
+}
+
+const limit = game?.spend_limit ?? 25;
+const locked = !!game && game.status !== 'registration';
+const disabled = locked || !game;
+const day = longDate(game?.date) ?? 'Thursday, Dec 17';
+const admin = isAdmin(user);
+const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : null;
+---
+<Base title={`Register · ${game?.name ?? 'White Elephant'}`}>
+  <div class="page">
+    <aside class="hearth on-dark">
+      <a href={url('/')} class="brand"><Icon name="package" /><span class="wf-h6">{game?.name ?? 'White Elephant 2026'}</span></a>
+      <div style="display:flex;flex-direction:column;gap:var(--space-3)">
+        <h1 class="wf-h3" style="margin:0;color:var(--white)">Pull up a chair. Pick a gift.</h1>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100)">{day} · <span style="color:var(--wf-gray-400)">[Time]</span> on Zoom</p>
+      </div>
+      <Hearth />
+      <ul class="tips">
+        <li><span class="wf-caption-mono num">01</span><span class="wf-paragraph">Keep it at or under ${limit} USD.</span></li>
+        <li><span class="wf-caption-mono num">02</span><span class="wf-paragraph">Don't buy it yet. Share an image link so the board can preview it.</span></li>
+        <li><span class="wf-caption-mono num">03</span><span class="wf-paragraph">Change your gift any time until the admin starts the game.</span></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <div class="top">
+        <span class="wf-tag">{!game ? 'No game yet' : locked ? 'Gifts locked' : 'Registration open'}</span>
+        <span class="wf-paragraph-sm" style="color:var(--fg-2)">
+          {user ? <>Signed in as {user.email} · {admin && <><a href={url('/admin')}>Admin</a> · </>}<a href={url('/api/auth/signout')}>Sign out</a></> : 'Turn order shuffles when the game starts.'}
+        </span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <h2 class="wf-h3" style="margin:0">{me?.gift ? 'Your gift' : 'Register and add your gift'}</h2>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2);max-width:36rem">Tell us who you are and what you plan to bring. Everyone sees it wrapped until someone opens it.</p>
+      </div>
+
+      {saved && !error && <p class="we-msg cc-ok" role="status">Gift saved. You can come back and change it until the game starts.</p>}
+      {error && <p class="we-msg cc-error" role="alert">{error}</p>}
+      {!game && !dbDown && <p class="we-msg cc-info">There is no game set up yet. An admin needs to create this year's game first.</p>}
+      {locked && <p class="we-msg cc-info">The game has started, so gifts are locked. <a href={url('/game')}>Watch the board</a>.</p>}
+
+      <div class="grid">
+        <form method="post" class="form" id="reg-form">
+          <div class="field">
+            <label class="wf-input-label" for="we-email">Webflow email</label>
+            <input class="we-field" id="we-email" name="email" type="email" required placeholder={`you@${ALLOWED_DOMAIN}`} autocomplete="email" aria-describedby="we-email-help" value={form.email} readonly={!!user} disabled={disabled} />
+            <span id="we-email-help" class="wf-paragraph-xs" style="color:var(--fg-2)">{user ? 'You are signed in with this address.' : `Only @${ALLOWED_DOMAIN} addresses can join. This also signs you in.`}</span>
+          </div>
+          <div class="field">
+            <label class="wf-input-label" for="we-name">Name on the board</label>
+            <input class="we-field" id="we-name" name="name" type="text" required maxlength="40" placeholder="First name and last initial" autocomplete="name" value={form.name} disabled={disabled} />
+            <span class="wf-paragraph-xs" style="color:var(--fg-2)">Up to 40 characters.</span>
+          </div>
+          <div class="field">
+            <label class="wf-input-label" for="we-gift">Your gift</label>
+            <input class="we-field" id="we-gift" name="title" type="text" required maxlength="80" placeholder="What you plan to bring" value={form.title} disabled={disabled} />
+          </div>
+          <div class="field">
+            <label class="wf-input-label" for="we-img">Gift image link</label>
+            <input class="we-field" id="we-img" name="link" type="url" required placeholder="https://" aria-describedby="we-img-help" value={form.link} disabled={disabled} />
+            <span id="we-img-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Paste a direct image link or a product page. The board shows it once your gift is opened.</span>
+          </div>
+          <label class="check">
+            <input type="checkbox" name="price" checked={form.price} disabled={disabled} required />
+            <span class="wf-paragraph-sm">My gift costs ${limit} USD or less.</span>
+          </label>
+          <div class="note">
+            <span class="wf-paragraph-sm"><strong style="font-weight:600">Hold off on buying.</strong> You can edit or swap your gift until the game starts. After that, it locks.</span>
+          </div>
+          <div class="actions">
+            <button class="wf-btn" type="submit" disabled={disabled} id="save-btn">{me?.gift ? 'Update my gift →' : 'Save my gift →'}</button>
+            <a class="wf-btn cc-secondary" href={url('/#rules')}>Back to rules</a>
+          </div>
+        </form>
+
+        <section aria-label="Board preview" class="preview">
+          <div style="display:flex;flex-direction:column;gap:var(--space-1)">
+            <h3 class="wf-h6" style="margin:0">How it shows on game night</h3>
+            <p class="wf-paragraph-xs" style="margin:0;color:var(--fg-2)">Wrapped for everyone, revealed when opened.</p>
+          </div>
+          <div class="pv-grid">
+            <div class="pv-col">
+              <div class="pv-wrapped">
+                <div class="b-box"></div><div class="b-lid"></div><div class="b-rib"></div>
+                <div class="b-bow l"></div><div class="b-bow r"></div>
+                <span class="wf-caption-mono b-num">No. ??</span>
+              </div>
+              <span class="wf-caption" style="color:var(--fg-2)">Wrapped</span>
+            </div>
+            <div class="pv-col">
+              <div class="pv-open">
+                <div class="pv-img">
+                  {previewImg
+                    ? <img src={previewImg} alt="" onerror="this.remove()" />
+                    : null}
+                  <Icon name="image" size={32} />
+                  <span class="wf-caption">{me?.gift && !me.gift.image_url ? 'No image found. Shows a placeholder.' : 'Image from your link'}</span>
+                </div>
+                <div style="padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-1)">
+                  <span class="wf-paragraph-sm pv-title" id="pv-title">{form.title || 'Your gift name'}</span>
+                  <span class="wf-paragraph-xs" style="color:var(--wf-gray-700)">With {form.name || '[player]'}</span>
+                </div>
+              </div>
+              <span class="wf-caption" style="color:var(--fg-2)">Opened</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</Base>
+
+<script>
+  const title = document.getElementById('we-gift') as HTMLInputElement | null;
+  const out = document.getElementById('pv-title');
+  title?.addEventListener('input', () => { if (out) out.textContent = title.value.trim() || 'Your gift name'; });
+  const form = document.getElementById('reg-form') as HTMLFormElement | null;
+  const btn = document.getElementById('save-btn') as HTMLButtonElement | null;
+  form?.addEventListener('submit', () => { if (btn) { btn.disabled = true; btn.textContent = 'Saving your gift…'; } });
+</script>
+
+<style>
+  .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
+  .hearth { flex: 1 1 440px; min-width: 0; background: var(--wf-blue-900); color: var(--white); padding: var(--space-7) clamp(24px, 4.5vw, 64px); display: flex; flex-direction: column; gap: var(--space-6); box-sizing: border-box; }
+  .brand { display: flex; align-items: center; gap: var(--space-2); color: var(--white); text-decoration: none; }
+  .brand:hover { color: var(--white); }
+  .tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+  .tips li { display: flex; gap: var(--space-3); align-items: baseline; }
+  .tips .num { color: var(--wf-blue-300); flex: none; }
+  .main { flex: 999 1 640px; min-width: 0; padding: var(--space-7) clamp(24px, 5vw, 80px); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-6); }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-7); align-items: start; }
+  .form { display: flex; flex-direction: column; gap: var(--space-5); }
+  .field { display: flex; flex-direction: column; gap: var(--space-2); }
+  .check { display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--wf-blue); flex: none; }
+  .note { padding: var(--space-4); border-radius: var(--radius-md); background: var(--bg-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .preview { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--primary-border); border-radius: var(--radius-md); }
+  .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .pv-col { display: flex; flex-direction: column; gap: var(--space-2); }
+  .pv-wrapped { position: relative; height: 216px; border-radius: var(--radius-md); background: var(--wf-blue-900); overflow: hidden; }
+  .b-box { position: absolute; left: 26px; right: 26px; top: 70px; bottom: 26px; background: var(--wf-blue); border-radius: 6px; }
+  .b-lid { position: absolute; left: 20px; right: 20px; top: 60px; height: 26px; background: var(--wf-blue-600); border-radius: 4px; }
+  .b-rib { position: absolute; left: calc(50% - 7px); width: 14px; top: 60px; bottom: 26px; background: var(--white); }
+  .b-bow { position: absolute; top: 36px; width: 26px; height: 22px; border: 6px solid var(--white); box-sizing: border-box; }
+  .b-bow.l { left: calc(50% - 30px); border-radius: 50% 50% 4px 50%; transform: rotate(-18deg); }
+  .b-bow.r { left: calc(50% + 4px); border-radius: 50% 50% 50% 4px; transform: rotate(18deg); }
+  .b-num { position: absolute; left: 12px; top: 12px; padding: 4px 8px; background: var(--white); color: var(--ink); border-radius: var(--radius-sm); }
+  .pv-open { height: 216px; border-radius: var(--radius-md); background: var(--white); border: 1px solid var(--primary-border); overflow: hidden; display: flex; flex-direction: column; }
+  .pv-img { position: relative; height: 120px; background: var(--wf-blue-100); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); color: var(--wf-blue-600); text-align: center; padding: 0 var(--space-2); }
+  .pv-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--white); z-index: 1; }
+  .pv-title { font-weight: 600; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
