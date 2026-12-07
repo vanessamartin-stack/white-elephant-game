@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>White Elephant 2026 landing page</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/tokens.css">
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/components/bundle.css">
+<script src="ds/brandstudiodesignsystemv011_99b129/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#1565df}a:hover{color:#0055d4}
+.we-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.we-flake{position:absolute;top:-12px;border-radius:50%;background:#ffffff;animation-name:weFall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes weFall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--drift,20px),var(--fall,800px),0)}}
+.we-steam{animation:weSteam 3.2s ease-in-out infinite;transform-origin:center bottom}
+@keyframes weSteam{0%,100%{opacity:.15;transform:translateY(6px)}50%{opacity:.8;transform:translateY(-6px)}}
+.we-sway{animation:weSway 4s ease-in-out infinite;transform-origin:50% 0}
+@keyframes weSway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+.we-nav-link{color:#cee2ff;text-decoration:none}.we-nav-link:hover{color:#ffffff}
+@media (prefers-reduced-motion: reduce){.we-flake,.we-steam,.we-sway{animation:none}}
+</style>
+</helmet>
+<div style="font-family: var(--font-primary); color: var(--primary-text); background: var(--primary-bg); min-height: 100vh;">
+
+  <!-- Hero -->
+  <header style="position: relative; overflow: hidden; background: var(--wf-blue-900); color: var(--fg-on-dark);">
+    <div class="we-snow" style="--fall: 900px;" aria-hidden="true">
+      <sc-for list="{{flakes}}" as="f" hint-placeholder-count="40">
+        <span class="we-flake" style="{{f.style}}"></span>
+      </sc-for>
+    </div>
+
+    <nav aria-label="Main" style="position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: var(--space-5) clamp(24px, 5.5vw, 80px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4);">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: var(--space-2); color: var(--fg-on-dark); text-decoration: none;">
+        <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Icon" name="PackageSize24px" size="24"></x-import>
+        <span class="wf-h6" style="margin: 0;">White Elephant</span>
+      </a>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5);">
+        <a class="we-nav-link wf-paragraph-sm" href="#how">How it works</a>
+        <a class="we-nav-link wf-paragraph-sm" href="#rules">Rules</a>
+        <a class="we-nav-link wf-paragraph-sm" href="Admin.dc.html">Admin</a>
+        <a class="wf-btn" href="Register.dc.html">Register</a>
+      </div>
+    </nav>
+
+    <div style="position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: var(--space-8) clamp(24px, 5.5vw, 80px) 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: var(--space-7); align-items: end;">
+      <div style="display: flex; flex-direction: column; gap: var(--space-5); padding-bottom: var(--space-10);">
+        <p class="wf-eyebrow" style="margin: 0; color: #cee2ff;">Webflow Solutions Engineering holiday party</p>
+        <h1 class="wf-h1" style="margin: 0; color: var(--fg-on-dark);">White Elephant 2026</h1>
+        <p class="wf-paragraph-xl" style="margin: 0; color: #cee2ff; max-width: 34rem;">Bring a gift worth $25 or less. Open one, or steal someone else's. Three steals and it's frozen for good.</p>
+        <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2);">
+          <li class="wf-caption" style="padding: 8px 14px; border: 1px solid rgba(206,226,255,.35); border-radius: var(--radius-pill); color: var(--fg-on-dark);">Thursday, Dec 17</li>
+          <li class="wf-caption" style="padding: 8px 14px; border: 1px solid rgba(206,226,255,.35); border-radius: var(--radius-pill); color: var(--fg-on-dark);">[Time] on Zoom</li>
+          <li class="wf-caption" style="padding: 8px 14px; border: 1px solid rgba(206,226,255,.35); border-radius: var(--radius-pill); color: var(--fg-on-dark);">$25 spend limit</li>
+        </ul>
+        <div style="display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2);">
+          <a class="wf-btn" href="Register.dc.html">Register and add your gift →</a>
+          <a class="wf-btn cc-secondary" href="#rules">Read the rules</a>
+        </div>
+      </div>
+
+      <svg viewBox="0 0 560 520" style="width: 100%; max-width: 560px; height: auto; display: block; justify-self: end;" aria-hidden="true">
+        <circle cx="468" cy="72" r="34" fill="#ffefd0"></circle>
+        <path d="M0 440 Q200 330 400 400 T560 360 L560 520 L0 520 Z" fill="#6ca7ff" opacity=".22"></path>
+        <!-- pines -->
+        <rect x="83" y="386" width="14" height="20" fill="#0055d4"></rect>
+        <polygon points="20,392 160,392 90,290" fill="#0055d4"></polygon>
+        <polygon points="35,320 145,320 90,235" fill="#0055d4"></polygon>
+        <polygon points="52,255 128,255 90,180" fill="#0055d4"></polygon>
+        <polygon points="90,180 101,197 79,197" fill="#ffffff"></polygon>
+        <polygon points="140,390 240,390 190,318" fill="#146ef5"></polygon>
+        <polygon points="152,340 228,340 190,280" fill="#146ef5"></polygon>
+        <polygon points="164,295 216,295 190,245" fill="#146ef5"></polygon>
+        <polygon points="190,245 198,258 182,258" fill="#ffffff"></polygon>
+        <polygon points="425,382 555,382 490,290" fill="#3b89ff"></polygon>
+        <polygon points="440,318 540,318 490,240" fill="#3b89ff"></polygon>
+        <polygon points="455,262 525,262 490,190" fill="#3b89ff"></polygon>
+        <polygon points="490,190 500,205 480,205" fill="#ffffff"></polygon>
+        <!-- ground -->
+        <path d="M0 420 Q140 368 280 392 T560 380 L560 520 L0 520 Z" fill="#ffffff"></path>
+        <!-- snowman -->
+        <line x1="300" y1="292" x2="262" y2="262" stroke="#080808" stroke-width="3" stroke-linecap="round"></line>
+        <line x1="360" y1="292" x2="398" y2="266" stroke="#080808" stroke-width="3" stroke-linecap="round"></line>
+        <circle cx="330" cy="362" r="46" fill="#ffffff" stroke="#cee2ff" stroke-width="2"></circle>
+        <circle cx="330" cy="292" r="34" fill="#ffffff" stroke="#cee2ff" stroke-width="2"></circle>
+        <circle cx="330" cy="238" r="25" fill="#ffffff" stroke="#cee2ff" stroke-width="2"></circle>
+        <rect x="308" y="206" width="44" height="8" rx="2" fill="#080808"></rect>
+        <rect x="316" y="174" width="28" height="34" rx="2" fill="#080808"></rect>
+        <rect x="316" y="196" width="28" height="6" fill="#146ef5"></rect>
+        <circle cx="322" cy="234" r="2.6" fill="#080808"></circle>
+        <circle cx="338" cy="234" r="2.6" fill="#080808"></circle>
+        <polygon points="330,240 354,244 330,247" fill="#ff6b00"></polygon>
+        <rect x="302" y="258" width="56" height="12" rx="6" fill="#ff6b00"></rect>
+        <rect x="342" y="264" width="12" height="34" rx="5" fill="#ff6b00"></rect>
+        <circle cx="330" cy="286" r="3" fill="#080808"></circle>
+        <circle cx="330" cy="304" r="3" fill="#080808"></circle>
+        <!-- gifts -->
+        <rect x="138" y="424" width="74" height="58" rx="4" fill="#146ef5"></rect>
+        <rect x="132" y="412" width="86" height="16" rx="3" fill="#0055d4"></rect>
+        <rect x="170" y="412" width="10" height="70" fill="#ffffff"></rect>
+        <ellipse cx="164" cy="406" rx="12" ry="7" fill="none" stroke="#ffffff" stroke-width="5"></ellipse>
+        <ellipse cx="186" cy="406" rx="12" ry="7" fill="none" stroke="#ffffff" stroke-width="5"></ellipse>
+        <rect x="226" y="446" width="56" height="40" rx="4" fill="#ffffff" stroke="#cee2ff" stroke-width="2"></rect>
+        <rect x="249" y="446" width="10" height="40" fill="#ff6b00"></rect>
+        <rect x="226" y="460" width="56" height="9" fill="#ff6b00"></rect>
+        <!-- cocoa -->
+        <path class="we-steam" d="M416 404 q-8 -14 0 -26 q8 -12 0 -26" fill="none" stroke="#cee2ff" stroke-width="4" stroke-linecap="round"></path>
+        <path class="we-steam" style="animation-delay: -1.1s" d="M432 400 q-8 -14 0 -26 q8 -12 0 -26" fill="none" stroke="#cee2ff" stroke-width="4" stroke-linecap="round"></path>
+        <path class="we-steam" style="animation-delay: -2.2s" d="M448 404 q-8 -14 0 -26 q8 -12 0 -26" fill="none" stroke="#cee2ff" stroke-width="4" stroke-linecap="round"></path>
+        <path d="M458 436 q24 0 24 19 q0 19 -24 19" fill="none" stroke="#ffffff" stroke-width="8"></path>
+        <rect x="402" y="418" width="60" height="66" rx="8" fill="#ffffff" stroke="#cee2ff" stroke-width="2"></rect>
+        <rect x="402" y="440" width="60" height="10" fill="#146ef5"></rect>
+        <ellipse cx="432" cy="421" rx="27" ry="6" fill="#662b00"></ellipse>
+      </svg>
+    </div>
+    <svg viewBox="0 0 1440 80" preserveAspectRatio="none" style="position: relative; z-index: 1; display: block; width: 100%; height: 80px; margin-top: -1px;" aria-hidden="true">
+      <path d="M0 40 Q180 0 360 30 T720 28 T1080 22 T1440 34 L1440 80 L0 80 Z" fill="#ffffff"></path>
+    </svg>
+  </header>
+
+  <!-- How it works -->
+  <section id="how" style="max-width: 1280px; margin: 0 auto; padding: var(--space-9) clamp(24px, 5.5vw, 80px); display: flex; flex-direction: column; gap: var(--space-7);">
+    <div style="display: flex; flex-direction: column; gap: var(--space-3); max-width: 44rem;">
+      <p class="wf-eyebrow" style="margin: 0; color: var(--fg-2);">Three steps</p>
+      <h2 class="wf-h2" style="margin: 0;">Register now. Shop later.</h2>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-4);">
+      <article style="border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3);">
+        <span class="wf-caption-mono" style="color: var(--fg-accent-text);">01</span>
+        <h3 class="wf-h5" style="margin: 0;">Register with your Webflow email</h3>
+        <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">Sign in with your @webflow.com address. Your spot in the turn order stays secret until the game starts.</p>
+      </article>
+      <article style="border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3);">
+        <span class="wf-caption-mono" style="color: var(--fg-accent-text);">02</span>
+        <h3 class="wf-h5" style="margin: 0;">Pick a gift. Don't buy it yet.</h3>
+        <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">Paste an image link of the gift you plan to bring. Swap it as often as you like until the admin starts the game.</p>
+      </article>
+      <article style="border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3);">
+        <span class="wf-caption-mono" style="color: var(--fg-accent-text);">03</span>
+        <h3 class="wf-h5" style="margin: 0;">Join the Zoom and play</h3>
+        <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">One shared screen runs the game. Gifts unwrap live, steals land on the board, and everyone watches it unfold together.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Rules -->
+  <section id="rules" style="background: var(--bg-2);">
+    <div style="max-width: 1280px; margin: 0 auto; padding: var(--space-9) clamp(24px, 5.5vw, 80px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--space-7);">
+      <div style="display: flex; flex-direction: column; gap: var(--space-4);">
+        <p class="wf-eyebrow" style="margin: 0; color: var(--fg-2);">The rules</p>
+        <h2 class="wf-h2" style="margin: 0;">How a turn works</h2>
+        <p class="wf-paragraph-lg" style="margin: 0; color: var(--fg-2); max-width: 28rem;">Gifts stay wrapped until someone picks them. Every steal shows up on the board, so plan your heist in public.</p>
+        <div style="display: flex; align-items: baseline; gap: var(--space-3); padding-top: var(--space-5);">
+          <span class="wf-h1" style="color: var(--fg-accent-text);">$25</span>
+          <span class="wf-paragraph-sm" style="color: var(--fg-2);">USD spend limit per gift</span>
+        </div>
+      </div>
+      <ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-6) var(--space-5);">
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">Open or steal</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">On your turn, unwrap a new gift or take an opened one from another player.</p>
+        </li>
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">Robbed? Go again</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">Lose your gift and you pick right away. Open a new one or steal a different one.</p>
+        </li>
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">No instant revenge</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">You can't steal back the gift someone took from you on the turn before.</p>
+        </li>
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">Three steals, then frozen</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">After its third steal, a gift freezes and stays with whoever holds it.</p>
+        </li>
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">Player 1 gets the last word</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">Once everyone has gone, Player 1 can swap with anyone holding an unfrozen gift.</p>
+        </li>
+        <li style="display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--wf-gray-200);">
+          <h3 class="wf-h6" style="margin: 0;">Random order</h3>
+          <p class="wf-paragraph-sm" style="margin: 0; color: var(--fg-2);">The turn order shuffles the moment the admin starts the game. No early lobbying.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section style="position: relative; overflow: hidden; background: var(--wf-blue-900); color: var(--fg-on-dark);">
+    <svg viewBox="0 0 1440 150" preserveAspectRatio="xMidYMin slice" style="display: block; width: 100%; height: 150px;" aria-hidden="true">
+      <path d="M-20 26 Q360 92 720 40 T1460 30" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"></path>
+      <g transform="translate(140,44)">
+        <g class="we-sway" style="animation-delay: -0.0s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#ff6b00"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#ff6b00"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(335,58)">
+        <g class="we-sway" style="animation-delay: -0.7s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#ffffff"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#ffffff"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(530,64)">
+        <g class="we-sway" style="animation-delay: -1.4s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#146ef5"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#146ef5"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(725,56)">
+        <g class="we-sway" style="animation-delay: -2.1s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#ff6b00"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#ff6b00"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(920,44)">
+        <g class="we-sway" style="animation-delay: -2.8s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#ffffff"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#ffffff"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(1115,38)">
+        <g class="we-sway" style="animation-delay: -3.5s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#146ef5"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#146ef5"></ellipse>
+        </g>
+      </g>
+      <g transform="translate(1310,34)">
+        <g class="we-sway" style="animation-delay: -4.2s">
+          <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
+          <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
+          <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill="#ff6b00"></path>
+          <ellipse cx="-17" cy="42" rx="7" ry="12" fill="#ff6b00"></ellipse>
+        </g>
+      </g>
+    </svg>
+    <div style="max-width: 1280px; margin: 0 auto; padding: var(--space-7) clamp(24px, 5.5vw, 80px) var(--space-9); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6);">
+      <div style="display: flex; flex-direction: column; gap: var(--space-3); max-width: 40rem;">
+        <h2 class="wf-h2" style="margin: 0; color: var(--fg-on-dark);">Claim your spot before December 17.</h2>
+        <p class="wf-paragraph-lg" style="margin: 0; color: #cee2ff;">Registration closes when the game starts. Bring your poker face.</p>
+      </div>
+      <a class="wf-btn" href="Register.dc.html">Register and add your gift →</a>
+    </div>
+  </section>
+
+  <footer style="max-width: 1280px; margin: 0 auto; padding: var(--space-5) clamp(24px, 5.5vw, 80px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3);">
+    <span class="wf-paragraph-sm" style="color: var(--fg-2);">White Elephant 2026 · Webflow SE team</span>
+    <span class="wf-paragraph-sm" style="color: var(--fg-2);">Made in Webflow</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"snow":{"editor":"range","default":48,"min":0,"max":120,"step":4,"section":"Motion"},"$preview":{"width":1440,"height":2560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const n = this.props.snow ?? 48;
+    const flakes = [];
+    for (let i = 0; i < n; i++) {
+      const r = (k) => { const x = Math.sin((i + 1) * k) * 10000; return x - Math.floor(x); };
+      const size = 2 + Math.round(r(12.9) * 4);
+      const dur = 9 + r(78.2) * 10;
+      flakes.push({ style: 'left:' + (r(3.7) * 100).toFixed(2) + '%;width:' + size + 'px;height:' + size + 'px;opacity:' + (0.35 + r(5.1) * 0.6).toFixed(2) + ';animation-duration:' + dur.toFixed(1) + 's;animation-delay:-' + (r(9.3) * dur).toFixed(1) + 's;--drift:' + Math.round(r(4.4) * 60 - 20) + 'px' });
+    }
+    return { flakes: flakes };
+  }
+}
+</script>
+</body>
+</html>

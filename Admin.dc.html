@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>White Elephant game admin</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/tokens.css">
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/components/bundle.css">
+<script src="ds/brandstudiodesignsystemv011_99b129/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#1565df}a:hover{color:#0055d4}
+.we-top-link{color:#cee2ff;text-decoration:none}.we-top-link:hover{color:#ffffff}
+.we-field{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;padding:12px 14px;border:1px solid var(--wf-gray-200);border-radius:var(--radius-sm);background:var(--primary-bg);color:var(--primary-text)}
+.we-field:focus{outline:2px solid var(--wf-blue);outline-offset:1px;border-color:var(--wf-blue)}
+.we-table{width:100%;border-collapse:collapse;min-width:640px}
+.we-table th{text-align:left;padding:12px 16px;border-bottom:1px solid var(--primary-border)}
+.we-table td{padding:14px 16px;border-bottom:1px solid var(--primary-border);vertical-align:middle}
+</style>
+</helmet>
+<div style="font-family: var(--font-primary); color: var(--primary-text); background: var(--bg-2); min-height: 100vh;">
+  <header style="background: var(--wf-blue-900); color: var(--fg-on-dark);">
+    <div style="max-width: 1280px; margin: 0 auto; padding: var(--space-4) clamp(24px, 5vw, 80px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4);">
+      <div style="display: flex; align-items: center; gap: var(--space-2);">
+        <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Icon" name="SettingsSize24px" size="24"></x-import>
+        <span class="wf-h6">White Elephant admin</span>
+      </div>
+      <nav aria-label="Admin" style="display: flex; flex-wrap: wrap; gap: var(--space-5);">
+        <a class="we-top-link wf-paragraph-sm" href="Main.dc.html">Public page</a>
+        <a class="we-top-link wf-paragraph-sm" href="Game.dc.html">Game board</a>
+      </nav>
+    </div>
+  </header>
+
+  <div style="max-width: 1280px; margin: 0 auto; padding: var(--space-7) clamp(24px, 5vw, 80px) var(--space-8); display: flex; flex-wrap: wrap; gap: var(--space-6); box-sizing: border-box;">
+
+    <!-- Games -->
+    <nav aria-label="Games" style="flex: 1 1 220px; max-width: 100%; display: flex; flex-direction: column; gap: var(--space-3);">
+      <h2 class="wf-caption" style="margin: 0; color: var(--fg-2);">Games</h2>
+      <a href="Admin.dc.html" aria-current="page" style="display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-md); background: var(--primary-bg); border: 2px solid var(--wf-blue); text-decoration: none; color: var(--primary-text);">
+        <span class="wf-h6">2026</span>
+        <span class="wf-paragraph-sm" style="color: var(--fg-2);">Dec 17 · Registration open</span>
+      </a>
+      <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Button" variant="secondary" size="small">New game</x-import>
+      <p class="wf-paragraph-xs" style="margin: 0; color: var(--fg-2);">Each year gets its own game, roster, and spend limit. Past games stay read-only.</p>
+    </nav>
+
+    <main style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-6);">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4);">
+        <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+          <h1 class="wf-h3" style="margin: 0;">White Elephant 2026</h1>
+          <p class="wf-paragraph-lg" style="margin: 0; color: var(--fg-2);">Registration open · Game not started</p>
+        </div>
+        <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Tag" type="outline" size="small">Sample data</x-import>
+      </div>
+
+      <!-- Start game -->
+      <section aria-label="Start the game" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-6); border-radius: var(--radius-md); background: var(--wf-blue-900); color: var(--fg-on-dark);">
+        <div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: var(--space-2);">
+          <h2 class="wf-h4" style="margin: 0; color: var(--fg-on-dark);">Ready when the room is</h2>
+          <p class="wf-paragraph" style="margin: 0; color: #cee2ff;">Starting locks every gift, shuffles the turn order, and opens the board for your Zoom share. Gift edits close at that moment.</p>
+          <p class="wf-paragraph-sm" style="margin: 0; color: #ffce71;">1 player still needs to add a gift.</p>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: var(--space-3);">
+          <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Button" arrow="{{yes}}">Start game</x-import>
+          <a class="wf-btn cc-secondary" href="Game.dc.html">Preview board</a>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-4);">
+        <div style="padding: var(--space-5); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column; gap: var(--space-1);">
+          <span class="wf-paragraph-sm" style="color: var(--fg-2);">Registered</span>
+          <span class="wf-h4">12</span>
+        </div>
+        <div style="padding: var(--space-5); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column; gap: var(--space-1);">
+          <span class="wf-paragraph-sm" style="color: var(--fg-2);">Gifts added</span>
+          <span class="wf-h4">11</span>
+        </div>
+        <div style="padding: var(--space-5); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column; gap: var(--space-1);">
+          <span class="wf-paragraph-sm" style="color: var(--fg-2);">Spend limit</span>
+          <span class="wf-h4">$25</span>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <section aria-label="Game settings" style="padding: var(--space-6); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column; gap: var(--space-5);">
+        <h2 class="wf-h5" style="margin: 0;">Game settings</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-5);">
+          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+            <label class="wf-input-label" for="we-gname">Game name</label>
+            <input class="we-field" id="we-gname" type="text" value="White Elephant 2026">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+            <label class="wf-input-label" for="we-date">Game date</label>
+            <input class="we-field" id="we-date" type="date" value="2026-12-17">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+            <label class="wf-input-label" for="we-limit">Spend limit (USD)</label>
+            <input class="we-field" id="we-limit" type="number" min="1" step="1" value="25">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+            <label class="wf-input-label" for="we-domain">Allowed email domain</label>
+            <input class="we-field" id="we-domain" type="text" value="webflow.com">
+          </div>
+        </div>
+        <div>
+          <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Button" variant="secondary">Save settings</x-import>
+        </div>
+      </section>
+
+      <!-- Roster -->
+      <section aria-label="Roster" style="border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column;">
+        <div style="padding: var(--space-6) var(--space-6) var(--space-4); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3);">
+          <h2 class="wf-h5" style="margin: 0;">Roster</h2>
+          <span class="wf-paragraph-sm" style="color: var(--fg-2);">Turn order stays hidden until you start the game.</span>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="we-table">
+            <thead>
+              <tr>
+                <th class="wf-caption" style="color: var(--fg-2);">Player</th>
+                <th class="wf-caption" style="color: var(--fg-2);">Email</th>
+                <th class="wf-caption" style="color: var(--fg-2);">Gift</th>
+                <th class="wf-caption" style="color: var(--fg-2);">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{roster}}" as="r" hint-placeholder-count="6">
+                <tr>
+                  <td class="wf-paragraph-sm" style="font-weight: 600;">{{r.name}}</td>
+                  <td class="wf-paragraph-sm" style="color: var(--fg-2);">{{r.email}}</td>
+                  <td class="wf-paragraph-sm">{{r.gift}}</td>
+                  <td><span class="wf-caption" style="display: inline-block; padding: 5px 10px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}};">{{r.status}}</span></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding: var(--space-4) var(--space-6);">
+          <a class="wf-paragraph-sm" href="Admin.dc.html">Show all 12 players</a>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const gifts = ['Mini waffle maker', 'Pour-over coffee kit', 'Fleece throw blanket', '', 'Hot cocoa sampler', 'Bluetooth speaker'];
+    const roster = gifts.map((g, i) => ({
+      name: 'Teammate ' + (i + 1),
+      email: 'teammate' + (i + 1) + '@webflow.com',
+      gift: g || 'Not added yet',
+      status: g ? 'Ready' : 'Needs a gift',
+      bg: g ? '#caf9d1' : '#ffefd0',
+      fg: g ? '#00560d' : '#6e4800'
+    }));
+    return { yes: true, roster: roster };
+  }
+}
+</script>
+</body>
+</html>

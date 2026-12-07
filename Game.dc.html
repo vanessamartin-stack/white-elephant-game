@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>White Elephant game board</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/tokens.css">
+<link rel="stylesheet" href="ds/brandstudiodesignsystemv011_99b129/components/bundle.css">
+<script src="ds/brandstudiodesignsystemv011_99b129/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#cee2ff}a:hover{color:#ffffff}
+.we-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.we-flake{position:absolute;top:-12px;border-radius:50%;background:#ffffff;animation-name:weFall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes weFall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--drift,20px),var(--fall,940px),0)}}
+.we-tile{position:relative;display:block;width:100%;height:280px;padding:0;margin:0;font:inherit;text-align:left;border-radius:8px;cursor:pointer;transition:transform 180ms var(--ease-out),box-shadow 180ms var(--ease-out)}
+.we-tile:disabled{cursor:default}
+.we-tile:not(:disabled):hover{transform:translateY(-6px);box-shadow:0 24px 48px rgba(0,0,0,.35)}
+.we-tile:focus-visible{outline:3px solid #6ca7ff;outline-offset:3px}
+.we-wrapped .we-bow{animation:weBow 2.8s ease-in-out infinite;transform-origin:50% 100%}
+.we-wrapped:not(:disabled):hover .we-bow{animation-duration:.6s}
+@keyframes weBow{0%,100%{transform:rotate(0)}50%{transform:rotate(-4deg)}}
+.we-reveal{animation:weReveal 420ms var(--ease-out)}
+@keyframes weReveal{from{transform:scale(.9) rotateY(70deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.we-flake,.we-bow,.we-reveal{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; overflow: hidden; box-sizing: border-box; padding: 32px; background: var(--wf-blue-900); color: var(--fg-on-dark); font-family: var(--font-primary);">
+  <div class="we-snow" style="--fall: 940px;" aria-hidden="true">
+    <sc-for list="{{flakes}}" as="f" hint-placeholder-count="40">
+      <span class="we-flake" style="{{f.style}}"></span>
+    </sc-for>
+  </div>
+  <svg viewBox="0 0 1440 130" style="position: absolute; left: 0; bottom: 0; width: 1440px; height: 130px; z-index: 0; display: block;" aria-hidden="true">
+    <polygon points="-51,118 11,118 -20,18" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="34,118 74,118 54,53" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="76,118 130,118 103,31" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="116,118 183,118 150,10" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="203,118 261,118 232,24" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="287,118 332,118 309,45" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="349,118 402,118 375,32" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="434,118 492,118 463,26" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="523,118 577,118 550,32" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="566,118 623,118 594,27" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="622,118 667,118 644,46" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="703,118 757,118 730,31" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="753,118 803,118 778,38" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="817,118 871,118 844,30" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="871,118 938,118 905,10" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="965,118 1021,118 993,27" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1038,118 1079,118 1059,52" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1088,118 1137,118 1113,40" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1150,118 1199,118 1174,40" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1230,118 1274,118 1252,48" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1306,118 1358,118 1332,35" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="1367,118 1408,118 1387,51" fill="#0055d4" opacity=".35"></polygon>
+    <polygon points="-8,122 28,122 10,63" fill="#080808" opacity=".55"></polygon>
+    <polygon points="10,63 15,72 5,72" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="108,122 141,122 124,67" fill="#080808" opacity=".55"></polygon>
+    <polygon points="124,67 129,76 119,76" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="264,122 301,122 282,59" fill="#080808" opacity=".55"></polygon>
+    <polygon points="282,59 287,68 277,68" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="393,122 436,122 415,50" fill="#080808" opacity=".55"></polygon>
+    <polygon points="415,50 420,59 410,59" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="528,122 570,122 549,51" fill="#080808" opacity=".55"></polygon>
+    <polygon points="549,51 554,60 544,60" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="691,122 718,122 705,78" fill="#080808" opacity=".55"></polygon>
+    <polygon points="705,78 710,87 700,87" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="785,122 837,122 811,36" fill="#080808" opacity=".55"></polygon>
+    <polygon points="811,36 816,45 806,45" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="919,122 963,122 941,48" fill="#080808" opacity=".55"></polygon>
+    <polygon points="941,48 946,57 936,57" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="1074,122 1110,122 1092,62" fill="#080808" opacity=".55"></polygon>
+    <polygon points="1092,62 1097,71 1087,71" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="1175,122 1208,122 1192,66" fill="#080808" opacity=".55"></polygon>
+    <polygon points="1192,66 1197,75 1187,75" fill="#ffffff" opacity=".9"></polygon>
+    <polygon points="1301,122 1341,122 1321,56" fill="#080808" opacity=".55"></polygon>
+    <polygon points="1321,56 1326,65 1316,65" fill="#ffffff" opacity=".9"></polygon>
+    <path d="M0 118 Q360 106 720 114 T1440 110 L1440 130 L0 130 Z" fill="#ffffff" opacity=".92"></path>
+  </svg>
+
+  <div style="position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; height: 100%;">
+
+    <!-- Board -->
+    <main style="display: flex; flex-direction: column; gap: 24px; min-width: 0;">
+      <header style="display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; min-height: 120px;">
+        <div style="display: flex; flex-direction: column; gap: 8px; min-width: 0;" aria-live="polite">
+          <span class="wf-caption" style="color: #6ca7ff;">White Elephant 2026 · Live · Sample gifts</span>
+          <h1 class="wf-h4" style="margin: 0; color: var(--fg-on-dark);">{{title}}</h1>
+          <p class="wf-paragraph-lg" style="margin: 0; color: #cee2ff; max-width: 44rem;">{{hint}}</p>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex: none;">
+          <div style="display: flex; gap: 8px;">
+            <span class="wf-caption" style="padding: 8px 12px; border-radius: 999px; background: #ffffff; color: #080808;">{{turnLabel}}</span>
+            <span class="wf-caption" style="padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(206,226,255,.4); color: #ffffff;">{{openedLabel}}</span>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <sc-if value="{{showKeep}}" hint-placeholder-val="{{ false }}">
+              <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Button" size="small" on-click="{{keep}}">Keep my gift</x-import>
+            </sc-if>
+            <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Button" variant="secondary" size="small" disabled="{{noUndo}}" on-click="{{undo}}">Undo last move</x-import>
+          </div>
+        </div>
+      </header>
+
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px;">
+        <sc-for list="{{tiles}}" as="g" hint-placeholder-count="12">
+          <sc-if value="{{g.wrapped}}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="we-tile we-wrapped" onClick="{{g.pick}}" disabled="{{g.locked}}" aria-label="{{g.aria}}" style="background: rgba(255,255,255,.06); border: 1px solid rgba(206,226,255,.18); color: #ffffff;">
+              <span class="wf-caption-mono" style="position: absolute; left: 12px; top: 12px; padding: 4px 8px; border-radius: 4px; background: #ffffff; color: #080808;">No. {{g.num}}</span>
+              <span style="position: absolute; left: 24px; right: 24px; top: 112px; bottom: 60px; border-radius: 6px; background: {{g.box}};"></span>
+              <span style="position: absolute; left: 16px; right: 16px; top: 98px; height: 30px; border-radius: 4px; background: {{g.lid}};"></span>
+              <span style="position: absolute; left: calc(50% - 8px); width: 16px; top: 98px; bottom: 60px; background: {{g.rib}};"></span>
+              <span class="we-bow" style="position: absolute; left: calc(50% - 34px); top: 66px; width: 68px; height: 34px;">
+                <span style="position: absolute; left: 0; top: 0; width: 32px; height: 28px; border: 7px solid {{g.rib}}; border-radius: 50% 50% 4px 50%; transform: rotate(-16deg); box-sizing: border-box;"></span>
+                <span style="position: absolute; right: 0; top: 0; width: 32px; height: 28px; border: 7px solid {{g.rib}}; border-radius: 50% 50% 50% 4px; transform: rotate(16deg); box-sizing: border-box;"></span>
+              </span>
+              <span class="wf-caption" style="position: absolute; left: 12px; right: 12px; bottom: 18px; text-align: center; color: {{g.ctaColor}};">{{g.status}}</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{g.opened}}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="we-tile we-reveal" onClick="{{g.pick}}" disabled="{{g.locked}}" aria-label="{{g.aria}}" style="background: #ffffff; border: {{g.border}}; color: #080808; overflow: hidden; display: flex; flex-direction: column;">
+              <span style="position: relative; height: 128px; width: 100%; flex: none; background: {{g.imgBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #0055d4;">
+                <x-import component-from-global-scope="BrandStudioDesignSystemV011_99b129.Icon" name="ImageSize48px" size="32"></x-import>
+                <span class="wf-caption" style="color: #0055d4;">Gift image</span>
+                <span class="wf-caption-mono" style="position: absolute; left: 10px; top: 10px; padding: 3px 6px; border-radius: 4px; background: #ffffff; color: #5a5a5a;">No. {{g.num}}</span>
+              </span>
+              <span style="display: flex; flex-direction: column; gap: 4px; padding: 12px; flex: 1 1 auto; min-height: 0;">
+                <span class="wf-paragraph-sm" style="font-weight: 600; color: #080808; line-height: 1.4; height: 40px; overflow: hidden;">{{g.title}}</span>
+                <span class="wf-paragraph-xs" style="color: #5a5a5a;">With {{g.holder}}</span>
+                <span style="display: flex; align-items: center; gap: 6px; margin-top: auto;">
+                  <sc-for list="{{g.pips}}" as="p" hint-placeholder-count="3">
+                    <span style="width: 8px; height: 8px; border-radius: 50%; background: {{p.c}};"></span>
+                  </sc-for>
+                  <span class="wf-paragraph-xs" style="color: #5a5a5a; margin-left: 2px;">{{g.stealsLabel}}</span>
+                </span>
+                <span class="wf-caption" style="align-self: flex-start; padding: 5px 10px; border-radius: 999px; background: {{g.chipBg}}; color: {{g.chipFg}};">{{g.status}}</span>
+              </span>
+            </button>
+          </sc-if>
+        </sc-for>
+      </div>
+    </main>
+
+    <!-- Sidebar -->
+    <aside style="display: flex; flex-direction: column; gap: 16px; min-width: 0;">
+      <section aria-label="Turn order" style="padding: 20px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(206,226,255,.18); display: flex; flex-direction: column; gap: 12px;">
+        <h2 class="wf-h6" style="margin: 0; color: #ffffff;">Turn order</h2>
+        <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;">
+          <sc-for list="{{players}}" as="pl" hint-placeholder-count="12">
+            <li style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 4px; background: {{pl.bg}};">
+              <span class="wf-caption-mono" style="width: 22px; flex: none; color: {{pl.numColor}};">{{pl.num}}</span>
+              <span class="wf-paragraph-sm" style="flex: none; width: 72px; color: #ffffff; font-weight: {{pl.weight}};">{{pl.name}}</span>
+              <span class="wf-paragraph-xs" style="flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: {{pl.noteColor}};">{{pl.note}}</span>
+            </li>
+          </sc-for>
+        </ol>
+      </section>
+      <section aria-label="Latest moves" style="padding: 20px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(206,226,255,.18); display: flex; flex-direction: column; gap: 10px;">
+        <h2 class="wf-h6" style="margin: 0; color: #ffffff;">Latest moves</h2>
+        <sc-if value="{{noLog}}" hint-placeholder-val="{{ false }}">
+          <p class="wf-paragraph-xs" style="margin: 0; color: #cee2ff;">No moves yet. Player 1 opens the first gift.</p>
+        </sc-if>
+        <sc-for list="{{log}}" as="l" hint-placeholder-count="4">
+          <p class="wf-paragraph-xs" style="margin: 0; color: {{l.c}};">{{l.t}}</p>
+        </sc-for>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["Start of game","Mid-game","Final turn"],"default":"Mid-game"},"snow":{"editor":"range","default":40,"min":0,"max":100,"step":4,"section":"Motion"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  gifts() {
+    return ['Mini waffle maker', 'Pour-over coffee kit', 'Fleece throw blanket', 'Desk plant trio', 'Hot cocoa sampler', 'Bluetooth speaker', 'Scented candle set', '1,000-piece puzzle', 'Heated desk mat', 'Insulated tumbler', 'Card game for six', 'Snack box'];
+  }
+  fresh() {
+    return { n: 12, active: 0, next: 1, blocked: null, phase: 'play', log: [], gifts: this.gifts().map((t, i) => ({ id: i, title: t, opened: false, owner: null, steals: 0 })) };
+  }
+  canSteal(s, g) {
+    return g.opened && g.owner !== s.active && g.steals < 3 && g.id !== s.blocked;
+  }
+  apply(s0, gid) {
+    const s = JSON.parse(JSON.stringify(s0));
+    const g = s.gifts[gid];
+    const P = (i) => 'Player ' + (i + 1);
+    if (s.phase === 'play') {
+      if (!g.opened) {
+        g.opened = true; g.owner = s.active; s.blocked = null;
+        s.log.unshift(P(s.active) + ' opened ' + g.title);
+        if (s.next >= s.n) { s.phase = 'final'; s.active = 0; } else { s.active = s.next; s.next += 1; }
+        return s;
+      }
+      if (this.canSteal(s, g)) {
+        const v = g.owner;
+        g.owner = s.active; g.steals += 1;
+        s.log.unshift(P(s.active) + ' stole ' + g.title + ' from ' + P(v));
+        if (g.steals >= 3) s.log.unshift(g.title + ' is frozen with ' + P(s.active));
+        s.active = v; s.blocked = g.id;
+        return s;
+      }
+      return null;
+    }
+    if (s.phase === 'final') {
+      if (g.opened && g.owner !== 0 && g.steals < 3) {
+        const mine = s.gifts.find((x) => x.owner === 0);
+        const v = g.owner;
+        mine.owner = v; g.owner = 0; g.steals += 1;
+        s.log.unshift('Player 1 swapped ' + mine.title + ' for ' + g.title + ' with ' + P(v));
+        s.phase = 'done';
+        return s;
+      }
+    }
+    return null;
+  }
+  init(sc) {
+    const mid = [4, 9, 4, 1, 9, 4, 9, 4, 7, 0];
+    const fin = [2, 9, 3, 5, 7, 6, 8, 1, 10, 11];
+    const acts = sc === 'Start of game' ? [] : sc === 'Final turn' ? mid.concat(fin) : mid;
+    let s = this.fresh();
+    acts.forEach((a) => { const ns = this.apply(s, a); if (ns) s = ns; });
+    return s;
+  }
+  renderVals() {
+    const scenario = this.props.scenario ?? 'Mid-game';
+    const st = this.state || {};
+    const live = st.s && st.sc === scenario;
+    const s = live ? st.s : this.init(scenario);
+    const hist = live ? (st.hist || []) : [];
+    const N = s.n;
+    const P = (i) => 'Player ' + (i + 1);
+    const act = (gid) => { const ns = this.apply(s, gid); if (ns) this.setState({ s: ns, sc: scenario, hist: hist.concat([s]) }); };
+    const wraps = [
+      { box: '#146ef5', lid: '#0055d4', rib: '#ffffff' },
+      { box: '#ffffff', lid: '#eeeeee', rib: '#146ef5' },
+      { box: '#222222', lid: '#363636', rib: '#ff6b00' },
+      { box: '#cee2ff', lid: '#6ca7ff', rib: '#0055d4' },
+      { box: '#0055d4', lid: '#146ef5', rib: '#ffffff' },
+      { box: '#ff6b00', lid: '#cc5600', rib: '#ffffff' }
+    ];
+    const tiles = s.gifts.map((g) => {
+      const w = wraps[(g.id * 5) % 6];
+      const frozen = g.steals >= 3;
+      const blocked = s.phase === 'play' && g.opened && g.id === s.blocked;
+      let canAct = false;
+      if (s.phase === 'play') canAct = !g.opened || this.canSteal(s, g);
+      if (s.phase === 'final') canAct = g.opened && g.owner !== 0 && !frozen;
+      const num = (g.id + 1 < 10 ? '0' : '') + (g.id + 1);
+      let status = 'Wrapped', chipBg = 'transparent', chipFg = '#5a5a5a';
+      if (!g.opened) status = canAct ? 'Click to open' : 'Wrapped';
+      else if (frozen) { status = 'Frozen'; chipBg = '#001535'; chipFg = '#ffffff'; }
+      else if (blocked) { status = "Can't steal back"; chipBg = '#eeeeee'; chipFg = '#5a5a5a'; }
+      else if (s.phase === 'final' && g.owner === 0) { status = 'Player 1 holds'; chipBg = '#ffefd0'; chipFg = '#6e4800'; }
+      else if (canAct) { status = s.phase === 'final' ? 'Swap' : 'Steal'; chipBg = '#146ef5'; chipFg = '#ffffff'; }
+      else status = 'Kept';
+      return {
+        num: num, title: g.title, wrapped: !g.opened, opened: g.opened, locked: !canAct, status: status,
+        box: w.box, lid: w.lid, rib: w.rib, ctaColor: canAct ? '#ffffff' : '#cee2ff',
+        holder: g.owner === null ? '' : P(g.owner),
+        pips: [0, 1, 2].map((k) => ({ c: k < g.steals ? '#146ef5' : '#d8d8d8' })),
+        stealsLabel: frozen ? '3 of 3 steals' : g.steals + ' of 3 steals',
+        border: frozen ? '3px solid #6ca7ff' : (s.phase === 'final' && g.owner === 0 ? '3px solid #ffae13' : '1px solid #e0e0e0'),
+        imgBg: frozen ? '#eef5ff' : '#cee2ff',
+        chipBg: chipBg, chipFg: chipFg,
+        aria: g.opened ? g.title + ', with ' + P(g.owner) + '. ' + status : 'Gift number ' + num + ', wrapped. ' + status,
+        pick: () => act(g.id)
+      };
+    });
+    const players = [];
+    for (let i = 0; i < N; i++) {
+      const holds = s.gifts.find((g) => g.owner === i);
+      const isUp = (s.phase === 'play' || s.phase === 'final') && s.active === i;
+      let note = holds ? holds.title : 'Waiting';
+      if (isUp) note = s.phase === 'final' ? 'Last word' : (s.blocked !== null ? 'Picks again' : 'Up now');
+      players.push({
+        num: (i + 1 < 10 ? '0' : '') + (i + 1), name: P(i), note: note,
+        bg: isUp ? '#146ef5' : 'transparent', weight: isUp ? 600 : 400,
+        numColor: isUp ? '#ffffff' : '#6ca7ff', noteColor: isUp ? '#ffffff' : (holds ? '#cee2ff' : '#898989')
+      });
+    }
+    const opened = s.gifts.filter((g) => g.opened).length;
+    let title, hint, turnLabel;
+    if (s.phase === 'play') {
+      const robbed = s.blocked !== null;
+      title = robbed ? P(s.active) + ', you got robbed. Pick again.' : P(s.active) + ' is up';
+      hint = robbed ? 'Open a wrapped gift or steal a different one. No taking back ' + s.gifts[s.blocked].title + ' this turn.' : (opened === 0 ? 'Pick any wrapped gift to open it.' : "Open a wrapped gift or steal one that's already open.");
+      turnLabel = 'Turn ' + Math.min(s.next, N) + ' of ' + N;
+    } else if (s.phase === 'final') {
+      title = 'Player 1 gets the last word';
+      hint = 'Swap with anyone holding an unfrozen gift, or keep yours.';
+      turnLabel = 'Final turn';
+    } else {
+      title = "That's a wrap";
+      hint = 'Every gift has a home. Happy holidays, everyone.';
+      turnLabel = 'Game over';
+    }
+    const n = this.props.snow ?? 40;
+    const flakes = [];
+    for (let i = 0; i < n; i++) {
+      const r = (k) => { const x = Math.sin((i + 1) * k) * 10000; return x - Math.floor(x); };
+      const size = 2 + Math.round(r(12.9) * 3);
+      const dur = 10 + r(78.2) * 10;
+      flakes.push({ style: 'left:' + (r(3.7) * 100).toFixed(2) + '%;width:' + size + 'px;height:' + size + 'px;opacity:' + (0.25 + r(5.1) * 0.5).toFixed(2) + ';animation-duration:' + dur.toFixed(1) + 's;animation-delay:-' + (r(9.3) * dur).toFixed(1) + 's;--drift:' + Math.round(r(4.4) * 60 - 20) + 'px' });
+    }
+    return {
+      tiles: tiles, players: players, flakes: flakes,
+      title: title, hint: hint, turnLabel: turnLabel, openedLabel: opened + ' of ' + N + ' opened',
+      log: s.log.slice(0, 5).map((t, i) => ({ t: t, c: i === 0 ? '#ffffff' : '#cee2ff' })),
+      noLog: s.log.length === 0,
+      showKeep: s.phase === 'final',
+      keep: () => { const ns = JSON.parse(JSON.stringify(s)); const mine = ns.gifts.find((x) => x.owner === 0); ns.log.unshift('Player 1 kept ' + (mine ? mine.title : 'their gift')); ns.phase = 'done'; this.setState({ s: ns, sc: scenario, hist: hist.concat([s]) }); },
+      noUndo: hist.length === 0,
+      undo: () => { if (!hist.length) return; this.setState({ s: hist[hist.length - 1], sc: scenario, hist: hist.slice(0, -1) }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
