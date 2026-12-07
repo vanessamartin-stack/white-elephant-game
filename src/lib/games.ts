@@ -1,6 +1,7 @@
 // Data access and game actions for games, players and gifts.
 import type { Sql } from './db';
 import { WhiteElephant, type GameState } from './game-logic';
+import { normalizeWrap, wrapColors } from './wraps';
 
 export type Status = 'registration' | 'live' | 'done';
 
@@ -11,7 +12,7 @@ export interface Game {
 export interface Player { id: number; game_id: number; email: string; display_name: string }
 export interface Gift {
   id: number; game_id: number; player_id: number; title: string; source_url: string;
-  image_url: string | null; price_confirmed: boolean;
+  image_url: string | null; price_confirmed: boolean; wrap_paper: string; wrap_ribbon: string;
 }
 export interface RosterRow extends Player { gift: Gift | null }
 
@@ -64,16 +65,18 @@ export async function playerByEmail(sql: Sql, gameId: number, email: string): Pr
 }
 
 export async function saveRegistration(sql: Sql, game: Game, email: string, displayName: string,
-  gift: { title: string; source_url: string; image_url: string | null; price_confirmed: boolean }) {
+  gift: { title: string; source_url: string; image_url: string | null; price_confirmed: boolean; wrap_paper: string; wrap_ribbon: string }) {
+  const wrap = normalizeWrap(gift.wrap_paper, gift.wrap_ribbon);
   if (game.status !== 'registration') throw new Error('Gifts are locked. The game has started.');
   return sql.begin(async (tx) => {
     const p = await tx`insert into players (game_id, email, display_name) values (${game.id}, ${email}, ${displayName})
       on conflict (game_id, email) do update set display_name = excluded.display_name returning id`;
     const pid = p[0].id as number;
-    await tx`insert into gifts (game_id, player_id, title, source_url, image_url, price_confirmed)
-      values (${game.id}, ${pid}, ${gift.title}, ${gift.source_url}, ${gift.image_url}, ${gift.price_confirmed})
+    await tx`insert into gifts (game_id, player_id, title, source_url, image_url, price_confirmed, wrap_paper, wrap_ribbon)
+      values (${game.id}, ${pid}, ${gift.title}, ${gift.source_url}, ${gift.image_url}, ${gift.price_confirmed}, ${wrap.paper}, ${wrap.ribbon})
       on conflict (game_id, player_id) do update set title = excluded.title, source_url = excluded.source_url,
-        image_url = excluded.image_url, price_confirmed = excluded.price_confirmed, updated_at = now()`;
+        image_url = excluded.image_url, price_confirmed = excluded.price_confirmed,
+        wrap_paper = excluded.wrap_paper, wrap_ribbon = excluded.wrap_ribbon, updated_at = now()`;
     return pid;
   });
 }
@@ -140,11 +143,24 @@ export async function applyMove(sql: Sql, gameId: number, move: Move): Promise<G
   });
 }
 
-/** Board payload: state plus gift images by board id (image only for opened gifts). */
+/** Board payload: state plus gift images by board id (image only for opened gifts) and wrap colors (wrapped gifts only). */
 export async function boardPayload(sql: Sql, game: Game) {
   const s = game.state;
   let images: Record<number, string | null> = {};
+  const wraps: Record<number, { box: string; lid: string; rib: string; label: string }> = {};
   if (s) {
+    const wrappedRefs = s.gifts.filter((g) => !g.opened && g.ref != null).map((g) => g.ref as number);
+    if (wrappedRefs.length) {
+      // Only colors are sent: no title, link or image for unopened gifts.
+      const rows = await sql`select id, wrap_paper, wrap_ribbon from gifts where id in ${sql(wrappedRefs)}`;
+      const byRef = new Map(rows.map((r: any) => [r.id, r]));
+      for (const g of s.gifts) {
+        if (g.opened || g.ref == null) continue;
+        const r: any = byRef.get(g.ref);
+        const c = wrapColors(r?.wrap_paper, r?.wrap_ribbon);
+        wraps[g.id] = { box: c.box, lid: c.lid, rib: c.rib, label: c.label };
+      }
+    }
     const refs = s.gifts.filter((g) => g.opened && g.ref != null).map((g) => g.ref as number);
     if (refs.length) {
       const rows = await sql`select id, image_url from gifts where id in ${sql(refs)}`;
@@ -154,6 +170,6 @@ export async function boardPayload(sql: Sql, game: Game) {
   }
   return {
     game: { id: game.id, year: game.year, name: game.name, status: game.status, spend_limit: game.spend_limit },
-    state: s, images, canUndo: game.history.length > 0,
+    state: s, images, wraps, canUndo: game.history.length > 0,
   };
 }
