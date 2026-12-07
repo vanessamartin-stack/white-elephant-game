@@ -8,6 +8,7 @@ import { getUser, signIn, isAllowedEmail, normalizeEmail, isAdmin, ALLOWED_DOMAI
 import { resolveImageUrl, isHttpUrl } from '../lib/images';
 import { longDate } from '../lib/format';
 import { url } from '../lib/url';
+import { PAPERS, RIBBONS, DEFAULT_PAPER, DEFAULT_RIBBON, isValidWrap, wrapColors } from '../lib/wraps';
 
 let user = await getUser(Astro);
 let game: Game | null = null;
@@ -16,7 +17,7 @@ let error = '';
 let saved = Astro.url.searchParams.get('saved') === '1';
 let dbDown = false;
 
-const form = { email: user?.email ?? '', name: '', title: '', link: '', price: false };
+const form = { email: user?.email ?? '', name: '', title: '', link: '', price: false, paper: DEFAULT_PAPER, ribbon: DEFAULT_RIBBON };
 
 try {
   game = await withDb((sql) => currentGame(sql));
@@ -33,11 +34,14 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   form.title = String(d.get('title') ?? '').trim().slice(0, 80);
   form.link = String(d.get('link') ?? '').trim().slice(0, 2000);
   form.price = d.get('price') === 'on';
+  form.paper = String(d.get('paper') ?? DEFAULT_PAPER);
+  form.ribbon = String(d.get('ribbon') ?? DEFAULT_RIBBON);
 
   if (!isAllowedEmail(form.email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
   else if (!form.name) error = 'Add the name you want on the board.';
   else if (!form.title) error = 'Add a name for your gift.';
   else if (!isHttpUrl(form.link)) error = 'Paste a link that starts with https://';
+  else if (!isValidWrap(form.paper, form.ribbon)) error = 'Pick a wrapping paper and a ribbon color that shows up on it.';
   else if (!form.price) error = `Confirm your gift costs $${game.spend_limit} USD or less.`;
   else if (game.status !== 'registration') error = 'Gifts are locked. The game has started.';
 
@@ -46,7 +50,7 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
       if (!user) user = await signIn(Astro, form.email);
       const image = await resolveImageUrl(form.link);
       const g = game;
-      await withDb((sql) => saveRegistration(sql, g, user!.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true }));
+      await withDb((sql) => saveRegistration(sql, g, user!.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
       return Astro.redirect(url('/register?saved=1'), 303);
     } catch (e) {
       console.error('register: save', e);
@@ -65,6 +69,7 @@ if (user && game && !dbDown) {
     form.title = me.gift?.title ?? '';
     form.link = me.gift?.source_url ?? '';
     form.price = !!me.gift?.price_confirmed;
+    if (me.gift) { form.paper = me.gift.wrap_paper ?? DEFAULT_PAPER; form.ribbon = me.gift.wrap_ribbon ?? DEFAULT_RIBBON; }
   }
 }
 
@@ -73,6 +78,9 @@ const locked = !!game && game.status !== 'registration';
 const disabled = locked || !game;
 const day = longDate(game?.date) ?? 'Thursday, Dec 17';
 const admin = isAdmin(user);
+const wrap = wrapColors(form.paper, form.ribbon);
+const ribbonData = JSON.stringify(RIBBONS);
+const paperData = JSON.stringify(PAPERS);
 const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : null;
 ---
 <Base title={`Register · ${game?.name ?? 'White Elephant'}`}>
@@ -129,6 +137,31 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
             <input class="we-field" id="we-img" name="link" type="url" required placeholder="https://" aria-describedby="we-img-help" value={form.link} disabled={disabled} />
             <span id="we-img-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Paste a direct image link or a product page. The board shows it once your gift is opened.</span>
           </div>
+          <fieldset class="field wrap-set" aria-describedby="we-wrap-help">
+            <legend class="wf-input-label">Wrapping paper</legend>
+            <div class="swatches">
+              {PAPERS.map((p) => (
+                <label class="swatch" title={p.label}>
+                  <input type="radio" name="paper" value={p.id} checked={wrap.paper === p.id} disabled={disabled} data-ribbons={p.ribbons.join(',')} />
+                  <span class="sw-chip" style={`background:${p.box}`}></span>
+                  <span class="wf-paragraph-xs">{p.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset class="field wrap-set" aria-describedby="we-wrap-help">
+            <legend class="wf-input-label">Ribbon color</legend>
+            <div class="swatches" id="ribbon-set">
+              {RIBBONS.map((r) => (
+                <label class="swatch" title={r.label}>
+                  <input type="radio" name="ribbon" value={r.id} checked={wrap.ribbon === r.id} disabled={disabled || !PAPERS.find((p) => p.id === wrap.paper)!.ribbons.includes(r.id)} />
+                  <span class="sw-chip" style={`background:${r.color}`}></span>
+                  <span class="wf-paragraph-xs">{r.label}</span>
+                </label>
+              ))}
+            </div>
+            <span id="we-wrap-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Only you know which wrap is yours. Ribbons that would be hard to see on the chosen paper are turned off.</span>
+          </fieldset>
           <label class="check">
             <input type="checkbox" name="price" checked={form.price} disabled={disabled} required />
             <span class="wf-paragraph-sm">My gift costs ${limit} USD or less.</span>
@@ -149,12 +182,11 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
           </div>
           <div class="pv-grid">
             <div class="pv-col">
-              <div class="pv-wrapped">
+              <div class="pv-wrapped" id="pv-wrap" role="img" aria-label={`Wrapped gift: ${wrap.label}`} style={`--box:${wrap.box};--lid:${wrap.lid};--rib:${wrap.rib}`}>
                 <div class="b-box"></div><div class="b-lid"></div><div class="b-rib"></div>
                 <div class="b-bow l"></div><div class="b-bow r"></div>
-                <span class="wf-caption-mono b-num">No. ??</span>
               </div>
-              <span class="wf-caption" style="color:var(--fg-2)">Wrapped</span>
+              <span class="wf-caption" style="color:var(--fg-2)">This is how your gift will look on the board. Look for it during the game.</span>
             </div>
             <div class="pv-col">
               <div class="pv-open">
@@ -179,7 +211,28 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
   </div>
 </Base>
 
+<script is:inline define:vars={{ ribbonData, paperData }}>
+  window.__weWrap = { ribbons: JSON.parse(ribbonData), papers: JSON.parse(paperData) };
+</script>
+
 <script>
+  const W = (window as any).__weWrap as { ribbons: { id: string; label: string; color: string }[]; papers: { id: string; label: string; box: string; lid: string; ribbons: string[] }[] };
+  const pv = document.getElementById('pv-wrap');
+  const papers = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="paper"]'));
+  const ribbons = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="ribbon"]'));
+  const locked = papers.length > 0 && papers.every((p) => p.disabled);
+  function syncWrap() {
+    const p = W.papers.find((x) => x.id === papers.find((i) => i.checked)?.value) ?? W.papers[0];
+    if (!locked) ribbons.forEach((r) => { r.disabled = !p.ribbons.includes(r.value); });
+    let cur = ribbons.find((r) => r.checked && !r.disabled);
+    if (!cur && !locked) { cur = ribbons.find((r) => r.value === p.ribbons[0]); if (cur) cur.checked = true; }
+    const r = W.ribbons.find((x) => x.id === cur?.value) ?? W.ribbons[0];
+    if (pv) {
+      pv.style.setProperty('--box', p.box); pv.style.setProperty('--lid', p.lid); pv.style.setProperty('--rib', r.color);
+      pv.setAttribute('aria-label', `Wrapped gift: ${p.label} paper, ${r.label.toLowerCase()} ribbon`);
+    }
+  }
+  [...papers, ...ribbons].forEach((i) => i.addEventListener('change', syncWrap));
   const title = document.getElementById('we-gift') as HTMLInputElement | null;
   const out = document.getElementById('pv-title');
   title?.addEventListener('input', () => { if (out) out.textContent = title.value.trim() || 'Your gift name'; });
@@ -209,13 +262,24 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
   .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
   .pv-col { display: flex; flex-direction: column; gap: var(--space-2); }
   .pv-wrapped { position: relative; height: 216px; border-radius: var(--radius-md); background: var(--wf-blue-900); overflow: hidden; }
-  .b-box { position: absolute; left: 26px; right: 26px; top: 70px; bottom: 26px; background: var(--wf-blue); border-radius: 6px; }
-  .b-lid { position: absolute; left: 20px; right: 20px; top: 60px; height: 26px; background: var(--wf-blue-600); border-radius: 4px; }
-  .b-rib { position: absolute; left: calc(50% - 7px); width: 14px; top: 60px; bottom: 26px; background: var(--white); }
-  .b-bow { position: absolute; top: 36px; width: 26px; height: 22px; border: 6px solid var(--white); box-sizing: border-box; }
+  .b-box { position: absolute; left: 26px; right: 26px; top: 70px; bottom: 26px; background: var(--box, var(--wf-blue)); border-radius: 6px; }
+  .b-lid { position: absolute; left: 20px; right: 20px; top: 60px; height: 26px; background: var(--lid, var(--wf-blue-600)); border-radius: 4px; }
+  .b-rib { position: absolute; left: calc(50% - 7px); width: 14px; top: 60px; bottom: 26px; background: var(--rib, var(--white)); }
+  .b-bow { position: absolute; top: 36px; width: 26px; height: 22px; border: 6px solid var(--rib, var(--white)); box-sizing: border-box; }
+  .wrap-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .wrap-set legend { padding: 0; margin-bottom: var(--space-2); }
+  .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .swatch { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 64px; cursor: pointer; text-align: center; color: var(--ink); }
+  .swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .sw-chip { width: 40px; height: 40px; border-radius: var(--radius-md); border: 1px solid var(--primary-border); box-shadow: 0 0 0 3px transparent; transition: box-shadow 150ms var(--ease-out), transform 150ms var(--ease-out); }
+  .swatch:hover .sw-chip { transform: translateY(-2px); }
+  .swatch input:checked + .sw-chip { box-shadow: 0 0 0 2px var(--white), 0 0 0 4px var(--wf-blue); }
+  .swatch input:focus-visible + .sw-chip { outline: 3px solid var(--wf-blue-300); outline-offset: 4px; }
+  .swatch:has(input:disabled) { cursor: not-allowed; opacity: .4; }
+  .swatch:has(input:checked) .wf-paragraph-xs { font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .sw-chip { transition: none; } .swatch:hover .sw-chip { transform: none; } }
   .b-bow.l { left: calc(50% - 30px); border-radius: 50% 50% 4px 50%; transform: rotate(-18deg); }
   .b-bow.r { left: calc(50% + 4px); border-radius: 50% 50% 50% 4px; transform: rotate(18deg); }
-  .b-num { position: absolute; left: 12px; top: 12px; padding: 4px 8px; background: var(--white); color: var(--ink); border-radius: var(--radius-sm); }
   .pv-open { height: 216px; border-radius: var(--radius-md); background: var(--white); border: 1px solid var(--primary-border); overflow: hidden; display: flex; flex-direction: column; }
   .pv-img { position: relative; height: 120px; background: var(--wf-blue-100); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); color: var(--wf-blue-600); text-align: center; padding: 0 var(--space-2); }
   .pv-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--white); z-index: 1; }

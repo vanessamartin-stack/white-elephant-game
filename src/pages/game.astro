@@ -93,7 +93,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 <script>
   type G = { id: number; title: string; opened: boolean; owner: number | null; steals: number; ref?: number };
   type S = { n: number; active: number; next: number; blocked: number | null; phase: 'play' | 'final' | 'done'; log: string[]; gifts: G[]; names: string[] };
-  type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; canUndo: boolean };
+  type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; wraps?: Record<string, { box: string; lid: string; rib: string; label: string }>; canUndo: boolean };
 
   const root = document.getElementById('board')!;
   const base = root.dataset.base || '/';
@@ -133,7 +133,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       $('log').innerHTML = '<p class="wf-paragraph-xs" style="margin:0;color:var(--wf-blue-100)">No moves yet.</p>';
       return;
     }
-    const key = JSON.stringify([s, data.canUndo, data.images]);
+    const key = JSON.stringify([s, data.canUndo, data.images, data.wraps]);
     if (key === lastKey) return;
     lastKey = key;
     const N = s.n;
@@ -161,7 +161,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 
     // Tiles
     $('tiles').innerHTML = s.gifts.map((g) => {
-      const w = wraps[(g.id * 5) % 6];
+      const w = data!.wraps?.[String(g.id)] ?? { ...wraps[(g.id * 5) % 6], label: '' };
       const frozen = g.steals >= 3;
       const blocked = s.phase === 'play' && g.opened && g.id === s.blocked;
       let canAct = false;
@@ -178,7 +178,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       else status = 'Kept';
       const dis = actionable ? '' : ' disabled';
       if (!g.opened) {
-        return `<button type="button" class="we-tile we-wrapped" data-gift="${g.id}"${dis} aria-label="Gift number ${num}, wrapped. ${esc(status)}">
+        return `<button type="button" class="we-tile we-wrapped" data-gift="${g.id}"${dis} aria-label="Gift number ${num}, wrapped${w.label ? ' in ' + esc(w.label) : ''}. ${esc(status)}">
           <span class="wf-caption-mono t-num">No. ${num}</span>
           <span class="t-box" style="background:${w.box}"></span>
           <span class="t-lid" style="background:${w.lid}"></span>
