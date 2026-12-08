@@ -3,7 +3,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { withDb, DbConfigError } from '../lib/db';
-import { listGames, demoGame, resetDemoGame, createGame, updateSettings, startGame, removePlayer, roster, gameById, deleteGame, gameResults, type Game, type RosterRow } from '../lib/games';
+import { listGames, demoGame, resetDemoGame, createGame, updateSettings, startGame, removePlayer, setSittingOut, roster, gameById, deleteGame, gameResults, type Game, type RosterRow } from '../lib/games';
 import type { ResultRow } from '../lib/results';
 import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails, normalizeEmail, isAllowedEmail } from '../lib/auth';
 import { resetPin } from '../lib/codes';
@@ -70,6 +70,11 @@ if (admin) {
           if (String(d.get('confirmYear') || '').trim() !== String(g.year)) return `Type ${g.year} to confirm deleting this game.`;
           await deleteGame(sql, g.id);
           return { year: '', ok: `Deleted the ${g.year} game.` };
+        }
+        if (action === 'sitout') {
+          const on = d.get('on') === '1';
+          await setSittingOut(sql, g, Number(d.get('playerId')), on);
+          return { year: g.year, ok: on ? 'Marked as sitting out. Their gift stays in play.' : 'They’re back in the game.' };
         }
         if (action === 'remove') { await removePlayer(sql, g, Number(d.get('playerId'))); return { year: g.year, ok: 'Player removed.' }; }
         return 'Unknown action.';
@@ -205,7 +210,7 @@ const boardHref = isDemo ? url('/game?demo=1') : g ? url(`/game${g === games[0] 
                   ) : (
                     <>
                       <h2 class="wf-h4" style="margin:0">{g.status === 'live' ? 'The game is live' : 'The game is over'}</h2>
-                      <p class="wf-paragraph" style="margin:0;color:var(--wf-blue-100)">{g.status === 'live' ? 'Drive moves from the board: click a gift to open or steal it, and use Undo or Skip player when you need them.' : 'Every gift has a home. The board stays up as a record.'}</p>
+                      <p class="wf-paragraph" style="margin:0;color:var(--wf-blue-100)">{g.status === 'live' ? 'Drive moves from the board: click a gift to open or steal it, and use Not here in the turn order for anyone who can’t make it, and Undo when you need it.' : 'Every gift has a home. The board stays up as a record.'}</p>
                     </>
                   )}
                 </div>
@@ -290,12 +295,21 @@ const boardHref = isDemo ? url('/game?demo=1') : g ? url(`/game${g === games[0] 
                                 {r.gift ? <a href={r.gift.source_url} target="_blank" rel="noopener noreferrer">{r.gift.title}</a> : 'Not added yet'}
                                 {r.gift && !r.gift.image_url && <span class="wf-paragraph-xs" style="display:block;color:var(--fg-2)">No image</span>}
                               </td>
-                              <td><span class={`wf-caption badge ${ready ? 'ok' : 'warn'}`}>{ready ? 'Ready' : 'Needs a gift'}</span></td>
+                              <td>
+                                <span class={`wf-caption badge ${ready ? 'ok' : 'warn'}`}>{ready ? 'Ready' : 'Needs a gift'}</span>
+                                {r.sitting_out && <span class="wf-caption badge warn" style="margin-left:4px">Sitting out</span>}
+                              </td>
                               <td style="text-align:right;white-space:nowrap">
                                 <form method="post" style="display:inline" onsubmit={`return confirm('Reset the PIN for ${r.display_name.replace(/'/g, '')}? Their next sign-in sets a new one.')`}>
                                   <input type="hidden" name="action" value="reset-pin" /><input type="hidden" name="email" value={r.email} />
                                   <button class="wf-btn cc-secondary cc-small" type="submit">Reset PIN</button>
                                 </form>
+                                {g.status === 'registration' && (
+                                  <form method="post" style="display:inline" onsubmit={r.sitting_out ? undefined : `return confirm('Mark ${r.display_name.replace(/'/g, '')} as sitting out? Their gift stays in play and they get a leftover gift at the end.')`}>
+                                    <input type="hidden" name="action" value="sitout" /><input type="hidden" name="gameId" value={g.id} /><input type="hidden" name="playerId" value={r.id} /><input type="hidden" name="on" value={r.sitting_out ? '0' : '1'} />
+                                    <button class="wf-btn cc-secondary cc-small" type="submit">{r.sitting_out ? 'Back in' : 'Sitting out'}</button>
+                                  </form>
+                                )}
                                 {g.status === 'registration' && (
                                   <form method="post" style="display:inline" onsubmit={`return confirm('Remove ${r.display_name.replace(/'/g, '')} and their gift?')`}>
                                     <input type="hidden" name="action" value="remove" /><input type="hidden" name="gameId" value={g.id} /><input type="hidden" name="playerId" value={r.id} />

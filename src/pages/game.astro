@@ -67,7 +67,6 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
             {admin && (
               <div class="controls" id="controls">
                 <button class="wf-btn cc-small" type="button" id="keep-btn" hidden>Keep my gift</button>
-                <button class="wf-btn cc-small cc-secondary" type="button" id="skip-btn" hidden>Skip player</button>
                 <button class="wf-btn cc-small cc-secondary" type="button" id="undo-btn" disabled>Undo last move</button>
               </div>
             )}
@@ -115,6 +114,19 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       <p class="wf-paragraph-lg steal-freeze" id="steal-freeze" hidden></p>
     </div>
     <div class="confetti" id="confetti" aria-hidden="true"></div>
+    {admin && (
+      <dialog class="absent" id="absent" aria-labelledby="absent-title">
+        <div class="absent-card">
+          <h2 class="wf-h5" style="margin:0;color:var(--ink)" id="absent-title">Not here</h2>
+          <p class="wf-paragraph-sm" style="margin:0;color:var(--wf-gray-700)">Pick what works for them. You can undo it.</p>
+          <button class="wf-btn" type="button" id="absent-sit">Sit out, keep their gift in play</button>
+          <p class="wf-paragraph-xs" style="margin:-4px 0 0;color:var(--wf-gray-700)">Their turns are skipped. They get a gift left over at the end.</p>
+          <button class="wf-btn cc-secondary" type="button" id="absent-remove">Remove them and their gift</button>
+          <p class="wf-paragraph-xs" style="margin:-4px 0 0;color:var(--wf-gray-700)" id="absent-remove-note">One less player and one less gift. Only while their gift is still wrapped.</p>
+          <button class="wf-btn cc-small cc-secondary" type="button" id="absent-cancel">Cancel</button>
+        </div>
+      </dialog>
+    )}
     <dialog class="spot" id="spot" aria-labelledby="spot-title">
       <div class="spot-card">
         <div class="spot-img" id="spot-img"></div>
@@ -130,8 +142,8 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 </Base>
 
 <script>
-  type G = { id: number; title: string; opened: boolean; owner: number | null; steals: number; ref?: number };
-  type S = { n: number; active: number; next: number; blocked: number | null; phase: 'play' | 'final' | 'done'; log: string[]; gifts: G[]; names: string[] };
+  type G = { id: number; title: string; opened: boolean; owner: number | null; steals: number; ref?: number; removed?: boolean; auto?: boolean };
+  type S = { n: number; active: number; next: number; blocked: number | null; phase: 'play' | 'final' | 'done'; log: string[]; gifts: G[]; names: string[]; sittingOut?: number[]; removed?: number[] };
   type Row = { num: number; gift: string; giver: string; receiver: string };
   type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; wraps?: Record<string, { box: string; lid: string; rib: string; label: string }>; canUndo: boolean; results?: Row[] };
   import { copyText, toTSV, downloadCSV } from '../lib/results';
@@ -163,8 +175,13 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
   const two = (n: number) => (n < 10 ? '0' : '') + n;
   const P = (s: S, i: number) => s.names?.[i] || 'Player ' + (i + 1);
-  const canSteal = (s: S, g: G) => g.opened && g.owner !== s.active && g.steals < 3 && g.id !== s.blocked;
-  const canSkip = (s: S) => s.phase === 'play' && s.blocked === null && s.active === s.next - 1 && s.active < s.n - 1;
+  const canSteal = (s: S, g: G) => g.opened && !g.removed && !g.auto && g.owner !== s.active && g.steals < 3 && g.id !== s.blocked;
+  const isOut = (s: S, i: number) => (s.sittingOut || []).includes(i);
+  const isRemoved = (s: S, i: number) => (s.removed || []).includes(i);
+  const plays = (s: S, i: number) => !isOut(s, i) && !isRemoved(s, i);
+  // Mirrors canMarkAbsent in src/lib/game-logic.ts.
+  const canMarkAbsent = (s: S, i: number) => s.phase === 'play' && plays(s, i)
+    && (i >= s.next || (i === s.active && s.blocked === null && s.active === s.next - 1 && !s.gifts.some((g) => g.owner === i)));
   const imgIcon = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/></svg>';
 
   function render() {
@@ -183,7 +200,10 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     if (key === lastKey) return;
     lastKey = key;
     const N = s.n;
-    const opened = s.gifts.filter((g) => g.opened).length;
+    const live = s.gifts.filter((g) => !g.removed);
+    const opened = live.filter((g) => g.opened).length;
+    const players = Array.from({ length: N }, (_, i) => i).filter((i) => plays(s, i));
+    const turnNo = Math.max(1, players.filter((i) => i < s.next).length);
 
     // Header
     let title: string, hint: string, turn: string;
@@ -192,7 +212,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       title = robbed ? P(s, s.active) + ', you got robbed. Pick again.' : P(s, s.active) + ' is up';
       hint = robbed ? 'Open a wrapped gift or steal a different one. No taking back ' + s.gifts[s.blocked!].title + ' this turn.'
         : opened === 0 ? 'Pick any wrapped gift to open it.' : "Open a wrapped gift or steal one that's already open.";
-      turn = 'Turn ' + Math.min(s.next, N) + ' of ' + N;
+      turn = 'Turn ' + turnNo + ' of ' + players.length;
     } else if (s.phase === 'final') {
       title = P(s, 0) + ' gets the last word';
       hint = 'Swap with anyone holding an unfrozen gift, or keep yours.';
@@ -203,20 +223,21 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       turn = 'Game over';
     }
     $('title').textContent = title; $('hint').textContent = hint;
-    $('turn').textContent = turn; $('opened').textContent = opened + ' of ' + N + ' opened';
+    $('turn').textContent = turn; $('opened').textContent = opened + ' of ' + live.length + ' opened';
 
     // Tiles
-    $('tiles').innerHTML = s.gifts.map((g) => {
+    $('tiles').innerHTML = live.map((g) => {
       const w = data!.wraps?.[String(g.id)] ?? { ...wraps[(g.id * 5) % 6], label: '' };
       const frozen = g.steals >= 3;
       const blocked = s.phase === 'play' && g.opened && g.id === s.blocked;
       let canAct = false;
       if (s.phase === 'play') canAct = !g.opened || canSteal(s, g);
-      if (s.phase === 'final') canAct = g.opened && g.owner !== 0 && !frozen;
+      if (s.phase === 'final') canAct = g.opened && !g.auto && g.owner !== 0 && !frozen;
       const actionable = canAct && isAdmin;
       const num = two(g.id + 1);
       let status = 'Wrapped', chipBg = 'transparent', chipFg = '#5a5a5a';
       if (!g.opened) status = canAct ? (isAdmin ? 'Click to open' : 'Up for grabs') : 'Wrapped';
+      else if (g.auto) { status = 'Sitting out gift'; chipBg = '#eeeeee'; chipFg = '#5a5a5a'; }
       else if (frozen) { status = 'Frozen'; chipBg = '#001535'; chipFg = '#ffffff'; }
       else if (blocked) { status = "Can't steal back"; chipBg = '#eeeeee'; chipFg = '#5a5a5a'; }
       else if (s.phase === 'final' && g.owner === 0) { status = P(s, 0) + ' holds'; chipBg = '#ffefd0'; chipFg = '#6e4800'; }
@@ -249,22 +270,28 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
         </span>
       </button>`;
     }).join('');
-    const fresh = firstRender ? [] : s.gifts.filter((g) => g.opened && !seenOpen.has(g.id));
+    const fresh = firstRender ? [] : live.filter((g) => g.opened && !g.auto && !seenOpen.has(g.id));
     s.gifts.forEach((g) => { if (g.opened) seenOpen.add(g.id); else seenOpen.delete(g.id); });
     firstRender = false;
+    if (prevState) detectAbsent(prevState, s);
     if (fresh.length === 1) spotlight(s, fresh[0]);
     else if (prevState) detectSteal(prevState, s);
     prevState = s;
 
     // Turn order
     $('order').innerHTML = Array.from({ length: N }, (_, i) => {
-      const holds = s.gifts.find((g) => g.owner === i);
-      const up = (s.phase === 'play' || s.phase === 'final') && s.active === i;
+      const holds = s.gifts.find((g) => g.owner === i && !g.removed);
+      const out = isOut(s, i), gone = isRemoved(s, i);
+      const up = !out && !gone && (s.phase === 'play' || s.phase === 'final') && s.active === i;
       let note = holds ? holds.title : 'Waiting';
       if (up) note = s.phase === 'final' ? 'Last word' : s.blocked !== null ? 'Picks again' : 'Up now';
-      return `<li class="${up ? 'up' : ''}"><span class="wf-caption-mono o-n">${two(i + 1)}</span>
-        <span class="wf-paragraph-sm o-name">${esc(P(s, i))}</span>
-        <span class="wf-paragraph-xs o-note" style="color:${up ? '#ffffff' : holds ? '#cee2ff' : '#898989'}">${esc(note)}</span></li>`;
+      if (gone) note = 'Out of the game';
+      else if (out && !holds) note = 'Gets a gift at the end';
+      const tag = gone ? '<span class="wf-caption o-tag">Removed</span>' : out ? '<span class="wf-caption o-tag">Sitting out</span>' : '';
+      const btn = isAdmin && canMarkAbsent(s, i) ? `<button type="button" class="o-absent wf-caption" data-absent="${i}" aria-label="${esc(P(s, i))} is not here">Not here</button>` : '';
+      return `<li class="${up ? 'up' : ''}${out || gone ? ' gone' : ''}"><span class="wf-caption-mono o-n">${two(i + 1)}</span>
+        <span class="wf-paragraph-sm o-name">${esc(P(s, i))}</span>${tag}
+        <span class="wf-paragraph-xs o-note" style="color:${up ? '#ffffff' : holds ? '#cee2ff' : '#898989'}">${esc(note)}</span>${btn}</li>`;
     }).join('');
 
     // Log
@@ -277,7 +304,6 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     // Admin controls
     if (isAdmin) {
       ($('keep-btn') as HTMLButtonElement).hidden = s.phase !== 'final';
-      ($('skip-btn') as HTMLButtonElement).hidden = !canSkip(s);
       ($('undo-btn') as HTMLButtonElement).disabled = !data.canUndo;
     }
   }
@@ -326,9 +352,16 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   }
 
   // ---- Steal moment: detected by diffing polls, like the reveal ----
-  type Moment = { msg: string; freeze?: string; gift: number; from: number; to: number; pipIndex: number };
+  type Moment = { msg: string; freeze?: string; gift?: number; from?: number; to?: number; pipIndex?: number };
   const queue: Moment[] = [];
   let showing = false;
+
+  // Sit-outs and removals: new entries in the lists, also by diffing polls.
+  function detectAbsent(a: S, b: S) {
+    for (const i of b.sittingOut || []) if (!(a.sittingOut || []).includes(i)) queue.push({ msg: `⏭️ ${P(b, i)} is sitting out today` });
+    for (const i of b.removed || []) if (!(a.removed || []).includes(i)) queue.push({ msg: `👋 ${P(b, i)} and their gift are out of the game` });
+    if (!showing) next();
+  }
 
   function detectSteal(a: S, b: S) {
     if (a.n !== b.n) return;
@@ -358,13 +391,13 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     const ms = m.freeze ? 3300 : 2500;
     box.style.animationDuration = ms + 'ms';
     box.classList.remove('go'); void box.offsetWidth; box.classList.add('go');
-    if (!reduceMotion.matches) { flyGift(m); pulseTile(m); }
+    if (!reduceMotion.matches && m.gift != null) { flyGift(m); pulseTile(m); }
     setTimeout(() => { box.hidden = true; next(); }, ms);
   }
 
   function flyGift(m: Moment) {
     const rows = $('order').children;
-    const a = rows[m.from] as HTMLElement | undefined, b = rows[m.to] as HTMLElement | undefined;
+    const a = rows[m.from!] as HTMLElement | undefined, b = rows[m.to!] as HTMLElement | undefined;
     if (!a || !b) return;
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
     const chip = document.createElement('span');
@@ -384,7 +417,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     const tile = $('tiles').querySelector(`[data-gift="${m.gift}"]`) as HTMLElement | null;
     if (!tile) return;
     tile.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-3deg) scale(1.04)' }, { transform: 'rotate(3deg) scale(1.04)' }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
-    const pip = tile.querySelectorAll('.pip')[m.pipIndex] as HTMLElement | undefined;
+    const pip = tile.querySelectorAll('.pip')[m.pipIndex!] as HTMLElement | undefined;
     pip?.animate([{ transform: 'scale(.2)' }, { transform: 'scale(1.8)' }, { transform: 'scale(1)' }], { duration: 450, delay: 300, easing: 'ease-out' });
     if (m.freeze) tile.animate([{ boxShadow: '0 0 0 0 #6ca7ff' }, { boxShadow: '0 0 0 12px #6ca7ff00' }], { duration: 700, delay: 2400 });
   }
@@ -410,17 +443,21 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     } catch { /* keep the last board on screen */ }
   }
 
-  async function move(body: Record<string, unknown>) {
-    if (!data || busy) return;
+  /** Returns the error message, or '' when the move saved. */
+  async function move(body: Record<string, unknown>): Promise<string> {
+    if (!data || busy) return '';
     busy = true;
+    let err = '';
     $('err').textContent = '';
     try {
       const r = await fetch(base + 'api/admin/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameId: data.game.id, ...body }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) $('err').textContent = j.error || 'That move did not save. Try again.';
+      if (!r.ok) err = j.error || 'That move did not save. Try again.';
       else { data = j; render(); }
-    } catch { $('err').textContent = 'That move did not save. Check the connection and try again.'; }
+    } catch { err = 'That move did not save. Check the connection and try again.'; }
+    $('err').textContent = err;
     busy = false;
+    return err;
   }
 
   if (isAdmin) {
@@ -429,7 +466,30 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       if (b && !b.disabled) move({ type: 'pick', gift: Number(b.dataset.gift) });
     });
     $('keep-btn').addEventListener('click', () => move({ type: 'keep' }));
-    $('skip-btn').addEventListener('click', () => { if (confirm('Skip this player for now? They move to the end of the turn order.')) move({ type: 'skip' }); });
+    // "Not here": pick sit out or remove, then confirm.
+    const dlg = $('absent') as HTMLDialogElement;
+    let who = -1;
+    $('order').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button[data-absent]') as HTMLButtonElement | null;
+      if (!b || !data?.state) return;
+      who = Number(b.dataset.absent);
+      $('absent-title').textContent = P(data.state, who) + ' is not here';
+      dlg.showModal();
+    });
+    $('absent-cancel').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    $('absent-sit').addEventListener('click', () => {
+      const name = P(data!.state!, who);
+      dlg.close();
+      if (confirm(`${name} sits out. Their turns are skipped, their gift stays in the pile, and they get a leftover gift at the end. Continue?`)) move({ type: 'sitout', player: who });
+    });
+    $('absent-remove').addEventListener('click', async () => {
+      const name = P(data!.state!, who), pos = who;
+      dlg.close();
+      if (!confirm(`Remove ${name} and their gift from the game? There will be one less gift and player.`)) return;
+      const err = await move({ type: 'remove', player: pos });
+      if (err && /Sit out instead/.test(err) && confirm(err + '\n\nSit them out instead?')) move({ type: 'sitout', player: pos });
+    });
     $('undo-btn').addEventListener('click', () => move({ type: 'undo' }));
   }
 
@@ -468,6 +528,14 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   .board :global(.order li.up .o-n) { color: var(--white); }
   .board :global(.o-name) { flex: none; max-width: 110px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--white); }
   .board :global(.order li.up .o-name) { font-weight: 600; }
+  .board :global(.order li.gone .o-name) { text-decoration: line-through; color: var(--wf-blue-100); }
+  .board :global(.o-tag) { flex: none; padding: 2px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--wf-blue-100) 20%, transparent); color: var(--wf-blue-100); }
+  .board :global(.o-absent) { flex: none; padding: 3px 8px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 40%, transparent); background: transparent; color: var(--white); cursor: pointer; transition: transform 150ms var(--ease-out), background 150ms var(--ease-out); }
+  .board :global(.o-absent:hover) { background: color-mix(in srgb, var(--white) 12%, transparent); }
+  .board :global(.o-absent:active) { transform: scale(0.97); }
+  .absent { position: fixed; inset: 0; margin: auto; height: fit-content; padding: 0; border: 0; border-radius: var(--radius-md); max-width: min(420px, calc(100vw - 32px)); width: 100%; }
+  .absent::backdrop { background: color-mix(in srgb, var(--wf-blue-900) 75%, transparent); }
+  .absent-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--white); }
   .board :global(.o-note) { flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
   .board :global(.we-tile) { position: relative; display: block; width: 100%; height: 280px; padding: 0; margin: 0; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
