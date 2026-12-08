@@ -1,12 +1,10 @@
-// Authentication, isolated here so it can be swapped for Okta SSO.
+// Authentication, isolated here so it can be swapped for Okta SSO later.
 //
-// TODO(okta): Replace email-only sign-in with Okta SSO (OIDC). Plan:
-//   1. Add /api/auth/login (redirect to Okta authorize URL) and /api/auth/callback
-//      (exchange code, verify ID token, read `email` and `sub`).
-//   2. In the callback, call signIn(ctx, email, { oktaId: sub }) and drop the
-//      email form on /signin and /register.
-//   3. Keep getUser / isAdmin / requireAdmin unchanged so pages and API routes don't change.
-// Until then anyone who types an @webflow.com address is trusted as that person.
+// Sign-in needs an email plus the private access code an admin issued for that
+// email (see src/lib/codes.ts). Only call signIn() after verifyCode() returns 'ok'.
+// This proves the person holds the code that was sent to them, so codes must be
+// delivered privately (e.g. Slack DM). Admins are emails in ADMIN_EMAILS and sign in
+// the same way with their own code; the first admin code comes from scripts/issue-code.mjs.
 import type { APIContext } from 'astro';
 import { getEnv } from './env';
 

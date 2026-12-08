@@ -1,8 +1,10 @@
 ---
-// Email-only sign-in (see src/lib/auth.ts for the Okta TODO).
+// Sign-in: email plus the private access code an admin issued for that email.
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { signIn, isAllowedEmail, normalizeEmail, ALLOWED_DOMAIN } from '../lib/auth';
+import { verifyCode, LOCK_MINUTES } from '../lib/codes';
+import { withDb } from '../lib/db';
 import { url } from '../lib/url';
 
 const nextRaw = Astro.url.searchParams.get('next') || '/';
@@ -12,10 +14,20 @@ let email = '';
 if (Astro.request.method === 'POST') {
   const d = await Astro.request.formData();
   email = normalizeEmail(d.get('email'));
+  const code = String(d.get('code') ?? '');
   if (!isAllowedEmail(email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
+  else if (!code.trim()) error = 'Enter the access code you were sent.';
   else {
-    await signIn(Astro, email);
-    return Astro.redirect(url(next), 303);
+    let res: 'ok' | 'invalid' | 'locked' | 'down' = 'down';
+    try { res = await withDb((sql) => verifyCode(sql, email, code)); }
+    catch (e) { console.error('signin: verify', e); }
+    if (res === 'ok') {
+      await signIn(Astro, email);
+      return Astro.redirect(url(next), 303);
+    }
+    error = res === 'locked' ? `Too many wrong codes for this email. Try again in ${LOCK_MINUTES} minutes.`
+      : res === 'down' ? 'Could not check your code right now. Try again in a minute.'
+      : 'That email and code do not match. Check the code you were sent, or ask the organizer for a new one.';
   }
 }
 ---
@@ -28,7 +40,11 @@ if (Astro.request.method === 'POST') {
       <div style="display:flex;flex-direction:column;gap:var(--space-2)">
         <label class="wf-input-label" for="email">Webflow email</label>
         <input class="we-field" id="email" name="email" type="email" required autocomplete="email" placeholder={`you@${ALLOWED_DOMAIN}`} value={email} />
-        <span class="wf-paragraph-xs" style="color:var(--fg-2)">Only @{ALLOWED_DOMAIN} addresses can sign in.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <label class="wf-input-label" for="code">Access code</label>
+        <input class="we-field" id="code" name="code" type="password" required autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="20" aria-describedby="code-help" />
+        <span id="code-help" class="wf-paragraph-xs" style="color:var(--fg-2)">The organizer sends each person their own code privately. It only works with your email. No code yet? Ask the organizer.</span>
       </div>
       <button class="wf-btn" type="submit">Sign in →</button>
     </form>
