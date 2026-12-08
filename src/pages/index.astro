@@ -139,7 +139,7 @@ const rules = [
     // Ambient: trees sway, sun rays turn slowly. Paused when the hero is off screen.
     const ambient = [
       ...q('.hs-tree').map((t: Element, i: number) => gsap.to(t, { rotation: i % 2 ? 1.6 : -1.6, duration: 2.6 + i * 0.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })),
-      gsap.to(q('.hs-rays'), { rotation: 360, duration: 60, ease: 'none', repeat: -1 }),
+      gsap.to(q('.hs-rays'), { scale: 1.12, svgOrigin: '1250 110', duration: 1.6, ease: 'sine.inOut', yoyo: true, repeat: -1 }),
     ];
     ScrollTrigger.create({ trigger: scene, start: 'top bottom', end: 'bottom top', onToggle: (s) => ambient.forEach((a) => (s.isActive ? a.resume() : a.pause())) });
 
@@ -159,7 +159,7 @@ const rules = [
 </script>
 
 <style>
-  .hero { position: relative; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--wf-blue-900) 70%, var(--wf-blue)) 0%, color-mix(in srgb, var(--wf-blue-900) 25%, var(--wf-blue)) 55%, #6ca7ff 100%); color: var(--white); }
+  .hero { position: relative; overflow: hidden; background: linear-gradient(180deg, #0055d4 0%, #146ef5 55%, #3b89ff 100%); color: var(--white); }
   .nav { position: relative; z-index: 1; padding-top: var(--space-5); padding-bottom: var(--space-5); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
   .brand { display: flex; align-items: center; gap: var(--space-2); color: var(--white); text-decoration: none; }
   .brand:hover { color: var(--white); }

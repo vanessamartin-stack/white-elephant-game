@@ -15,7 +15,7 @@
 
     <g class="hs-far">
       <circle cx="1250" cy="110" r="150" fill="url(#we-sun-glow)"></circle>
-      <g class="hs-rays" style="transform-origin:1250px 110px">
+      <g class="hs-rays">
         {Array.from({ length: 12 }, (_, i) => (
           <rect x="1246" y={i % 2 ? 36 : 26} width="8" height={i % 2 ? 18 : 26} rx="4" fill="#ffd84d" transform={`rotate(${i * 30} 1250 110)`}></rect>
         ))}
