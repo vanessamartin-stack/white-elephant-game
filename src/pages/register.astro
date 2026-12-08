@@ -5,7 +5,7 @@ import Hearth from '../components/Hearth.astro';
 import { withDb, DbConfigError } from '../lib/db';
 import { currentGame, playerByEmail, saveRegistration, type Game, type RosterRow } from '../lib/games';
 import { getUser, isAdmin } from '../lib/auth';
-import { resolveImageUrl, isHttpUrl } from '../lib/images';
+import { resolveImageUrl, isHttpUrl, isUpload, storeUpload, deleteUpload, UPLOAD_MAX } from '../lib/images';
 import { longDate } from '../lib/format';
 import { url } from '../lib/url';
 import { PAPERS, RIBBONS, DEFAULT_PAPER, DEFAULT_RIBBON, isValidWrap, wrapColors } from '../lib/wraps';
@@ -38,6 +38,9 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   form.price = d.get('price') === 'on';
   form.paper = String(d.get('paper') ?? DEFAULT_PAPER);
   form.ribbon = String(d.get('ribbon') ?? DEFAULT_RIBBON);
+  const photo = d.get('photo');
+  const file = photo instanceof File && photo.size > 0 ? photo : null;
+  const removePhoto = d.get('remove_photo') === 'on';
 
   if (!form.name) error = 'Add the name you want on the board.';
   else if (!form.title) error = 'Add a name for your gift.';
@@ -45,13 +48,26 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   else if (!isValidWrap(form.paper, form.ribbon)) error = 'Pick a wrapping paper and a ribbon color that shows up on it.';
   else if (!form.price) error = `Confirm your gift costs $${game.spend_limit} or less.`;
   else if (game.status !== 'registration') error = 'Gifts are locked. The game has started.';
+  else if (file && file.size > UPLOAD_MAX) error = 'That photo is over 5 MB. Try a smaller one.';
 
   if (!error) {
     try {
-      const image = await resolveImageUrl(form.link);
       const g = game;
-      await withDb((sql) => saveRegistration(sql, g, user.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
-      return Astro.redirect(url('/register?saved=1'), 303);
+      const prev = (await withDb((sql) => playerByEmail(sql, g.id, user.email)))?.gift?.image_url ?? null;
+      let image: string | null = null;
+      if (file) {
+        const up = await storeUpload(file);
+        if ('error' in up) error = up.error; else image = up.value;
+      } else if (isUpload(prev) && !removePhoto) {
+        image = prev;
+      } else {
+        image = await resolveImageUrl(form.link);
+      }
+      if (!error) {
+        await withDb((sql) => saveRegistration(sql, g, user.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
+        if (prev !== image) await deleteUpload(prev);
+        return Astro.redirect(url('/register?saved=1'), 303);
+      }
     } catch (e) {
       console.error('register: save', e);
       error = e instanceof Error && e.message.startsWith('Gifts are locked') ? e.message : 'Your gift did not save. Try again.';
@@ -81,7 +97,10 @@ const admin = isAdmin(user);
 const wrap = wrapColors(form.paper, form.ribbon);
 const ribbonData = JSON.stringify(RIBBONS);
 const paperData = JSON.stringify(PAPERS);
-const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : null;
+const imgVal = me?.gift?.image_url ?? null;
+const hasUpload = isUpload(imgVal);
+// The version query busts the browser cache when the image changes.
+const previewImg = imgVal ? url(`/api/gift-image/${me!.gift!.id}?v=${encodeURIComponent(imgVal.slice(-24))}`) : null;
 ---
 <Base title={`Register · ${game?.name ?? 'White Elephant'}`}>
   <div class="page">
@@ -117,7 +136,7 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
       {locked && <p class="we-msg cc-info">The game has started, so gifts are locked. <a href={url('/game')}>Watch the board</a>.</p>}
 
       <div class="grid">
-        <form method="post" class="form" id="reg-form">
+        <form method="post" class="form" id="reg-form" enctype="multipart/form-data">
           <div class="field">
             <label class="wf-input-label" for="we-email">Webflow email</label>
             <input class="we-field" id="we-email" type="email" aria-describedby="we-email-help" value={form.email} readonly />
@@ -136,6 +155,17 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
             <label class="wf-input-label" for="we-img">Gift image link</label>
             <input class="we-field" id="we-img" name="link" type="url" required placeholder="https://" aria-describedby="we-img-help" value={form.link} disabled={disabled} />
             <span id="we-img-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Paste an image or product page link.</span>
+          </div>
+          <div class="field">
+            <label class="wf-input-label" for="we-photo">Upload a photo <span style="color:var(--fg-2);font-weight:400">(optional)</span></label>
+            <input class="we-field" id="we-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" aria-describedby="we-photo-help" disabled={disabled} />
+            <span id="we-photo-help" class="wf-paragraph-xs" style="color:var(--fg-2)">JPEG, PNG, WebP or GIF, up to 5 MB. Used instead of the link's image.</span>
+            {hasUpload && (
+              <label class="check">
+                <input type="checkbox" name="remove_photo" id="we-remove" disabled={disabled} />
+                <span class="wf-paragraph-sm">Remove photo</span>
+              </label>
+            )}
           </div>
           <fieldset class="field wrap-set" aria-describedby="we-wrap-help">
             <legend class="wf-input-label">Wrapping paper</legend>
@@ -189,10 +219,10 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
               <div class="pv-open">
                 <div class="pv-img">
                   {previewImg
-                    ? <img src={previewImg} alt="" onerror="this.remove()" />
+                    ? <img src={previewImg} alt="" id="pv-photo" onerror="this.remove()" />
                     : null}
                   <Icon name="image" size={32} />
-                  <span class="wf-caption">{me?.gift && !me.gift.image_url ? 'Couldn\'t grab an image. On the product page, right-click the photo → Copy Image Address, and paste that link instead.' : 'Image from your link'}</span>
+                  <span class="wf-caption">{me?.gift && !imgVal ? 'Couldn\'t grab an image from that link. Upload a photo or screenshot instead.' : 'Image from your link or photo'}</span>
                 </div>
                 <div style="padding:var(--space-3)">
                   <span class="wf-paragraph-sm pv-title" id="pv-title">{form.title || 'Your gift name'}</span>
@@ -232,6 +262,18 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
   const title = document.getElementById('we-gift') as HTMLInputElement | null;
   const out = document.getElementById('pv-title');
   title?.addEventListener('input', () => { if (out) out.textContent = title.value.trim() || 'Your gift name'; });
+  const photo = document.getElementById('we-photo') as HTMLInputElement | null;
+  let objUrl = '';
+  photo?.addEventListener('change', () => {
+    const f = photo.files?.[0];
+    const box = document.querySelector('.pv-img');
+    if (!f || !box) return;
+    if (objUrl) URL.revokeObjectURL(objUrl);
+    objUrl = URL.createObjectURL(f);
+    let img = document.getElementById('pv-photo') as HTMLImageElement | null;
+    if (!img) { img = document.createElement('img'); img.id = 'pv-photo'; img.alt = ''; box.prepend(img); }
+    img.src = objUrl;
+  });
   const form = document.getElementById('reg-form') as HTMLFormElement | null;
   const btn = document.getElementById('save-btn') as HTMLButtonElement | null;
   form?.addEventListener('submit', () => { if (btn) { btn.disabled = true; btn.textContent = 'Saving your gift…'; } });

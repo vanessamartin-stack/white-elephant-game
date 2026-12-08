@@ -229,7 +229,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                               <td class="wf-paragraph-sm" style="color:var(--fg-2)">{r.email}</td>
                               <td class="wf-paragraph-sm">
                                 {r.gift ? <a href={r.gift.source_url} target="_blank" rel="noopener noreferrer">{r.gift.title}</a> : 'Not added yet'}
-                                {r.gift && !r.gift.image_url && <span class="wf-paragraph-xs" style="display:block;color:var(--fg-2)">No image found, shows a placeholder</span>}
+                                {r.gift && !r.gift.image_url && <span class="wf-paragraph-xs" style="display:block;color:var(--fg-2)">No image</span>}
                               </td>
                               <td><span class={`wf-caption badge ${ready ? 'ok' : 'warn'}`}>{ready ? 'Ready' : 'Needs a gift'}</span></td>
                               <td style="text-align:right;white-space:nowrap">
