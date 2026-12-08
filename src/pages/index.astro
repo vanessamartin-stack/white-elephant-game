@@ -25,7 +25,7 @@ const ctaText = live ? 'Watch the game board →' : 'Register and add your gift 
 
 const steps = [
   ['01', 'Register with your Webflow email', 'Sign in with your @webflow.com address and a PIN you choose. Your spot in the turn order stays secret until the game starts.'],
-  ['02', "Pick a gift. Don't buy it yet.", 'Paste an image link of the gift you plan to bring. Swap it as often as you like until the admin starts the game.'],
+  ['02', "Pick a gift. Don't buy it yet.", 'Paste an image link of the gift you plan to bring. Swap it as often as you like until the admin starts the game. After the game, we\'ll swap shipping addresses so you can send it off.'],
   ['03', 'Join the Zoom and play', 'One shared screen runs the game. Gifts unwrap live, steals land on the board, and everyone watches it unfold together.'],
 ];
 const rules = [
@@ -41,7 +41,7 @@ const rules = [
   <header class="hero on-dark">
     <Snow count={48} fall={900} />
     <nav aria-label="Main" class="we-wrap nav">
-      <a href={url('/')} class="brand" aria-current="page"><Icon name="package" /><span class="wf-h6">White Elephant</span></a>
+      <a href={url('/')} class="brand" aria-current="page"><Icon name="package" /><span class="wf-h6">Webflow Solutions Engineering White Elephant Party</span></a>
       <div class="nav-links">
         <a class="nav-link wf-paragraph-sm" href="#how">How it works</a>
         <a class="nav-link wf-paragraph-sm" href="#rules">Rules</a>
@@ -53,12 +53,11 @@ const rules = [
 
     <div class="we-wrap hero-grid">
       <div class="hero-copy we-enter">
-        <p class="wf-eyebrow" style="margin:0;color:var(--wf-blue-100)">Webflow Solutions Engineering holiday party</p>
         <h1 class="wf-h1" style="margin:0">{name}</h1>
-        <p class="wf-paragraph-xl" style="margin:0;color:var(--wf-blue-100);max-width:34rem">Bring a gift worth ${limit} or less. Open one, or steal someone else's. Three steals and it's frozen for good.</p>
+        <p class="wf-paragraph-xl" style="margin:0;color:var(--wf-blue-100);max-width:34rem">Bring your best poker face. The good gifts never stay put for long.</p>
         <ul class="chips">
-          <li class="wf-caption">{day}</li>
-          <li class="wf-caption">On Zoom</li>
+          <li class="wf-paragraph-lg">📅 {day}</li>
+          <li class="wf-paragraph-lg">💻 On Zoom</li>
         </ul>
         <div class="actions">
           <a class="wf-btn" href={ctaHref}>{ctaText}</a>
@@ -71,7 +70,7 @@ const rules = [
 
   <section id="how" class="we-wrap how">
     <div style="display:flex;flex-direction:column;gap:var(--space-3);max-width:44rem">
-      <h2 class="wf-h2" style="margin:0">Register now. Shop later.</h2>
+      <h2 class="wf-h2" style="margin:0">Here's how to join in the fun</h2>
     </div>
     <div class="steps">
       {steps.map(([n, h, p]) => (
@@ -172,7 +171,7 @@ const rules = [
   .hero :global(.hero-scene) { z-index: 1; margin-top: var(--space-6); }
   @media (min-width: 1000px) { .hero :global(.hero-scene) { margin-top: calc(-1 * clamp(180px, 22vw, 340px)); } }
   .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .chips li { padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--wf-blue-100) 35%, transparent); border-radius: var(--radius-pill); }
+  .chips li { padding: 10px 20px; font-weight: 600; color: var(--white); background: color-mix(in srgb, var(--wf-blue) 35%, transparent); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 50%, transparent); border-radius: var(--radius-pill); }
   .chip-muted { color: var(--wf-gray-400); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
   .how { padding-top: var(--space-9); padding-bottom: var(--space-9); display: flex; flex-direction: column; gap: var(--space-7); }
