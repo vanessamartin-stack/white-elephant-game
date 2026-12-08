@@ -11,12 +11,11 @@ const mittens = [
     <g transform={`translate(${m.x},${m.y})`}>
       <g class="we-sway" style={`animation-delay:-${(i * 0.7).toFixed(1)}s`}>
         <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
-        <path d="M-14 16 C-26 24 -30 38 -24 46 C-20 52 -14 48 -13 42 Z" fill={m.c}></path>
-        <path d="M-15 16 h30 v34 q0 22 -15 22 q-15 0 -15 -22 Z" fill={m.c}></path>
-        <path d="M-13 44 Q-10 38 -6 40" fill="none" stroke={m.k} stroke-width="2" stroke-linecap="round" opacity=".5"></path>
-        <rect x="-17" y="4" width="34" height="14" rx="3" fill={m.k}></rect>
-        <path d="M-12 11 h24" stroke={m.c} stroke-width="2" stroke-dasharray="3 3"></path>
-        <circle cx="0" cy="34" r="4" fill={m.k} opacity=".9"></circle>
+        <ellipse cx={i % 2 ? 15 : -15} cy="22" rx="6" ry="8" fill={m.c}></ellipse>
+        <path d="M-14 40 V18 Q-14 4 0 4 Q14 4 14 18 V40 Z" fill={m.c}></path>
+        <rect x="-14" y="24" width="28" height="5" fill={m.k}></rect>
+        <rect x="-15" y="40" width="30" height="13" rx="2" fill={m.k}></rect>
+        {[-9, -4, 1, 6, 11].map((rx) => <rect x={rx - 1} y="43" width="2" height="7" rx="1" fill={m.c} opacity=".35"></rect>)}
       </g>
     </g>
   ))}
