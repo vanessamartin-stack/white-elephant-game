@@ -1,57 +1,109 @@
 ---
-// Sign-in: email plus the private access code an admin issued for that email.
+// Sign-in: step 1 emails a 6-digit one-time code, step 2 checks it.
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { signIn, isAllowedEmail, normalizeEmail, ALLOWED_DOMAIN } from '../lib/auth';
-import { verifyCode, LOCK_MINUTES } from '../lib/codes';
+import { issueCode, verifyCode, LOCK_MINUTES, CODE_TTL_MINUTES } from '../lib/codes';
+import { sendCodeEmail, missingEmailConfig } from '../lib/email';
 import { withDb } from '../lib/db';
 import { url } from '../lib/url';
 
 const nextRaw = Astro.url.searchParams.get('next') || '/';
 const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/';
+const missing = missingEmailConfig();
+const SENT = "If that's a Webflow email, we sent a code.";
 let error = '';
+let notice = '';
 let email = '';
-if (Astro.request.method === 'POST') {
+let step: 'email' | 'code' = 'email';
+
+if (Astro.request.method === 'POST' && missing.length === 0) {
   const d = await Astro.request.formData();
+  const action = String(d.get('action') || 'send');
   email = normalizeEmail(d.get('email'));
-  const code = String(d.get('code') ?? '');
   if (!isAllowedEmail(email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
-  else if (!code.trim()) error = 'Enter the access code you were sent.';
-  else {
-    let res: 'ok' | 'invalid' | 'locked' | 'down' = 'down';
-    try { res = await withDb((sql) => verifyCode(sql, email, code)); }
-    catch (e) { console.error('signin: verify', e); }
-    if (res === 'ok') {
-      await signIn(Astro, email);
-      return Astro.redirect(url(next), 303);
+  else if (action === 'send') {
+    step = 'code';
+    try {
+      const res = await withDb((sql) => issueCode(sql, email));
+      if (res.ok) { await sendCodeEmail(email, res.code); notice = SENT; }
+      else if (res.reason === 'too-soon') notice = 'A code was just sent. Wait a minute before asking for another.';
+      else if (res.reason === 'hourly') notice = 'Too many codes this hour. Use the latest one or try again later.';
+      else { error = `Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`; step = 'email'; }
+    } catch (e) {
+      console.error('signin: send', e);
+      error = 'Could not send a code right now. Try again in a minute.';
+      step = 'email';
     }
-    error = res === 'locked' ? `Too many wrong codes for this email. Try again in ${LOCK_MINUTES} minutes.`
-      : res === 'down' ? 'Could not check your code right now. Try again in a minute.'
-      : 'That email and code do not match. Check the code you were sent, or ask the organizer for a new one.';
+  } else {
+    step = 'code';
+    const code = String(d.get('code') ?? '');
+    if (!code.trim()) error = 'Enter the code from your email.';
+    else {
+      let res: 'ok' | 'invalid' | 'locked' | 'down' = 'down';
+      try { res = await withDb((sql) => verifyCode(sql, email, code)); }
+      catch (e) { console.error('signin: verify', e); }
+      if (res === 'ok') {
+        await signIn(Astro, email);
+        return Astro.redirect(url(next), 303);
+      }
+      if (res === 'locked') { error = `Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`; step = 'email'; }
+      else error = res === 'down' ? 'Could not check your code right now. Try again in a minute.'
+        : 'That code is wrong or expired.';
+    }
   }
 }
+Astro.response.headers.set('cache-control', 'no-store');
+const action = url('/signin' + (next !== '/' ? '?next=' + encodeURIComponent(next) : ''));
 ---
 <Base title="Sign in · White Elephant">
   <main class="wrap on-dark">
-    <form method="post" class="card we-enter">
+    <div class="card we-enter">
       <a href={url('/')} class="brand"><Icon name="package" /><span class="wf-h6">White Elephant</span></a>
       <h1 class="wf-h4" style="margin:0">Sign in</h1>
-      {error && <p class="we-msg cc-error" role="alert">{error}</p>}
-      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
-        <label class="wf-input-label" for="email">Webflow email</label>
-        <input class="we-field" id="email" name="email" type="email" required autocomplete="email" placeholder={`you@${ALLOWED_DOMAIN}`} value={email} />
-      </div>
-      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
-        <label class="wf-input-label" for="code">Access code</label>
-        <input class="we-field" id="code" name="code" type="password" required autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="20" aria-describedby="code-help" />
-        <span id="code-help" class="wf-paragraph-xs" style="color:var(--fg-2)">The organizer sends each person their own code privately. It only works with your email. No code yet? Ask the organizer.</span>
-      </div>
-      <button class="wf-btn" type="submit">Sign in →</button>
-    </form>
+      {missing.length > 0 ? (
+        <p class="we-msg cc-error" role="alert">Sign-in is not set up yet: add {missing.join(' and ')} to the environment, then redeploy.</p>
+      ) : step === 'email' ? (
+        <form method="post" action={action} class="form">
+          {error && <p class="we-msg cc-error" role="alert">{error}</p>}
+          <input type="hidden" name="action" value="send" />
+          <div class="field">
+            <label class="wf-input-label" for="email">Webflow email</label>
+            <input class="we-field" id="email" name="email" type="email" required autocomplete="email" placeholder={`you@${ALLOWED_DOMAIN}`} value={email} />
+          </div>
+          <button class="wf-btn" type="submit">Email me a code →</button>
+        </form>
+      ) : (
+        <>
+          <form method="post" action={action} class="form">
+            {error ? <p class="we-msg cc-error" role="alert">{error}</p> : notice && <p class="we-msg cc-ok" role="status">{notice}</p>}
+            <input type="hidden" name="action" value="verify" />
+            <input type="hidden" name="email" value={email} />
+            <div class="field">
+              <label class="wf-input-label" for="code">Code sent to {email}</label>
+              <input class="we-field" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" required autocomplete="one-time-code" placeholder="123456" maxlength="7" autofocus aria-describedby="code-help" />
+              <span id="code-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Expires in {CODE_TTL_MINUTES} minutes.</span>
+            </div>
+            <button class="wf-btn" type="submit">Sign in →</button>
+          </form>
+          <div class="alt">
+            <form method="post" action={action}>
+              <input type="hidden" name="action" value="send" />
+              <input type="hidden" name="email" value={email} />
+              <button class="wf-btn cc-secondary cc-small" type="submit">Resend code</button>
+            </form>
+            <a class="wf-paragraph-sm" href={action}>Use another email</a>
+          </div>
+        </>
+      )}
+    </div>
   </main>
 </Base>
 <style>
   .wrap { min-height: 100vh; display: grid; place-items: center; background: var(--wf-blue-900); padding: var(--space-5); box-sizing: border-box; }
   .card { width: 100%; max-width: 420px; background: var(--white); color: var(--ink); border-radius: var(--radius-lg); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); box-sizing: border-box; }
+  .form { display: flex; flex-direction: column; gap: var(--space-5); }
+  .field { display: flex; flex-direction: column; gap: var(--space-2); }
+  .alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .brand { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); text-decoration: none; }
 </style>

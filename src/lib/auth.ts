@@ -1,10 +1,9 @@
 // Authentication, isolated here so it can be swapped for Okta SSO later.
 //
-// Sign-in needs an email plus the private access code an admin issued for that
-// email (see src/lib/codes.ts). Only call signIn() after verifyCode() returns 'ok'.
-// This proves the person holds the code that was sent to them, so codes must be
-// delivered privately (e.g. Slack DM). Admins are emails in ADMIN_EMAILS and sign in
-// the same way with their own code; the first admin code comes from scripts/issue-code.mjs.
+// Sign-in needs an email plus a one-time code emailed to that address
+// (see src/lib/codes.ts and src/lib/email.ts). Only call signIn() after verifyCode()
+// returns 'ok'. Admins are emails in ADMIN_EMAILS and sign in the same way.
+// If email delivery is down, scripts/issue-code.mjs prints a code as a break-glass option.
 import type { APIContext } from 'astro';
 import { getEnv } from './env';
 
