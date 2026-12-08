@@ -43,8 +43,6 @@ const rules = [
     <nav aria-label="Main" class="we-wrap nav">
       <a href={url('/')} class="brand" aria-current="page"><Icon name="package" /><span class="wf-h6">Refresh week, here we come!</span></a>
       <div class="nav-links">
-        <a class="nav-link wf-paragraph-sm" href="#how">How it works</a>
-        <a class="nav-link wf-paragraph-sm" href="#rules">Rules</a>
         {live && <a class="nav-link wf-paragraph-sm" href={url('/game')}>Game board</a>}
         {admin && <a class="nav-link wf-paragraph-sm" href={url('/admin')}>Admin</a>}
         <a class="wf-btn" href={url('/register')}>{user ? 'My gift' : 'Register'}</a>
