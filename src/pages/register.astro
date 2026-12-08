@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Hearth from '../components/Hearth.astro';
 import { withDb, DbConfigError } from '../lib/db';
-import { currentGame, playerByEmail, saveRegistration, type Game, type RosterRow } from '../lib/games';
+import { currentGame, playerByEmail, saveRegistration, COUNTRIES, DEFAULT_COUNTRY, isCountry, type Country, type Game, type RosterRow } from '../lib/games';
 import { getUser, isAdmin } from '../lib/auth';
 import { resolveImageUrl, isHttpUrl, isUpload, storeUpload, deleteUpload, UPLOAD_MAX } from '../lib/images';
 import { longDate } from '../lib/format';
@@ -20,7 +20,7 @@ let error = '';
 let saved = Astro.url.searchParams.get('saved') === '1';
 let dbDown = false;
 
-const form = { email: user.email, name: '', title: '', link: '', price: false, paper: DEFAULT_PAPER, ribbon: DEFAULT_RIBBON };
+const form = { email: user.email, country: DEFAULT_COUNTRY as string, name: '', title: '', link: '', price: false, paper: DEFAULT_PAPER, ribbon: DEFAULT_RIBBON };
 
 try {
   game = await withDb((sql) => currentGame(sql));
@@ -38,11 +38,13 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   form.price = d.get('price') === 'on';
   form.paper = String(d.get('paper') ?? DEFAULT_PAPER);
   form.ribbon = String(d.get('ribbon') ?? DEFAULT_RIBBON);
+  form.country = String(d.get('country') ?? '');
   const photo = d.get('photo');
   const file = photo instanceof File && photo.size > 0 ? photo : null;
   const removePhoto = d.get('remove_photo') === 'on';
 
   if (!form.name) error = 'Add the name you want on the board.';
+  else if (!isCountry(form.country)) { error = 'Pick the United States, Canada or the United Kingdom.'; form.country = DEFAULT_COUNTRY; }
   else if (!form.title) error = 'Add a name for your gift.';
   else if (!isHttpUrl(form.link)) error = 'Paste a link that starts with https://';
   else if (!isValidWrap(form.paper, form.ribbon)) error = 'Pick a wrapping paper and a ribbon color that shows up on it.';
@@ -64,7 +66,7 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
         image = await resolveImageUrl(form.link);
       }
       if (!error) {
-        await withDb((sql) => saveRegistration(sql, g, user.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
+        await withDb((sql) => saveRegistration(sql, g, user.email, form.name, form.country as Country, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
         if (prev !== image) await deleteUpload(prev);
         return Astro.redirect(url('/register?saved=1'), 303);
       }
@@ -82,6 +84,7 @@ if (game && !dbDown) {
   } catch (e) { console.error('register: load', e); }
   if (me && Astro.request.method !== 'POST') {
     form.name = me.display_name;
+    form.country = me.country;
     form.title = me.gift?.title ?? '';
     form.link = me.gift?.source_url ?? '';
     form.price = !!me.gift?.price_confirmed;
@@ -146,6 +149,12 @@ const previewImg = imgVal ? url(`/api/gift-image/${me!.gift!.id}?v=${encodeURICo
             <label class="wf-input-label" for="we-name">Name on the board</label>
             <input class="we-field" id="we-name" name="name" type="text" required maxlength="40" placeholder="First name and last initial" autocomplete="name" value={form.name} disabled={disabled} />
             <span class="wf-paragraph-xs" style="color:var(--fg-2)">Up to 40 characters.</span>
+          </div>
+          <div class="field">
+            <label class="wf-input-label" for="we-country">Country</label>
+            <select class="we-field" id="we-country" name="country" required disabled={disabled}>
+              {COUNTRIES.map((c) => <option value={c.id} selected={form.country === c.id}>{c.flag} {c.label}</option>)}
+            </select>
           </div>
           <div class="field">
             <label class="wf-input-label" for="we-gift">Your gift</label>

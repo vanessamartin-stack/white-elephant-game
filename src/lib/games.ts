@@ -10,7 +10,20 @@ export interface Game {
   id: number; year: number; name: string; date: string | null; spend_limit: number;
   status: Status; turn_order: number[] | null; state: GameState | null; history: GameState[]; is_demo: boolean;
 }
-export interface Player { id: number; game_id: number; email: string; display_name: string; sitting_out?: boolean }
+export interface Player { id: number; game_id: number; email: string; display_name: string; sitting_out?: boolean; country: Country }
+
+// Countries players can ship from. Anything else is rejected.
+export const COUNTRIES = [
+  { id: 'US', label: 'United States', flag: '🇺🇸' },
+  { id: 'CA', label: 'Canada', flag: '🇨🇦' },
+  { id: 'GB', label: 'United Kingdom', flag: '🇬🇧' },
+] as const;
+export type Country = (typeof COUNTRIES)[number]['id'];
+export const DEFAULT_COUNTRY: Country = 'US';
+export const isCountry = (v: unknown): v is Country => COUNTRIES.some((c) => c.id === v);
+export const toCountry = (v: unknown): Country => (isCountry(v) ? v : DEFAULT_COUNTRY);
+export const flagOf = (v: unknown) => COUNTRIES.find((c) => c.id === toCountry(v))!.flag;
+const toPlayer = (p: any): Player => ({ id: p.id, game_id: p.game_id, email: p.email, display_name: p.display_name, sitting_out: !!p.sitting_out, country: toCountry(p.country) });
 export interface Gift {
   id: number; game_id: number; player_id: number; title: string; source_url: string;
   image_url: string | null; price_confirmed: boolean; wrap_paper: string; wrap_ribbon: string;
@@ -96,27 +109,27 @@ export async function updateSettings(sql: Sql, id: number, name: string, date: s
 
 export async function roster(sql: Sql, gameId: number): Promise<RosterRow[]> {
   // select * so the page still loads if migration 006 (sitting_out) hasn't run yet.
-  const players = (await sql`select * from players where game_id = ${gameId} order by created_at, id`)
-    .map((p: any) => ({ id: p.id, game_id: p.game_id, email: p.email, display_name: p.display_name, sitting_out: !!p.sitting_out })) as Player[];
+  const players = (await sql`select * from players where game_id = ${gameId} order by created_at, id`).map(toPlayer);
   const gifts = await sql<Gift[]>`select * from gifts where game_id = ${gameId}`;
   const byPlayer = new Map(gifts.map((g) => [g.player_id, g]));
   return players.map((p) => ({ ...p, gift: byPlayer.get(p.id) || null }));
 }
 
 export async function playerByEmail(sql: Sql, gameId: number, email: string): Promise<RosterRow | null> {
-  const r = await sql<Player[]>`select id, game_id, email, display_name from players where game_id = ${gameId} and email = ${email}`;
+  const r = (await sql`select * from players where game_id = ${gameId} and email = ${email}`).map(toPlayer);
   if (!r[0]) return null;
   const g = await sql<Gift[]>`select * from gifts where player_id = ${r[0].id}`;
   return { ...r[0], gift: g[0] || null };
 }
 
-export async function saveRegistration(sql: Sql, game: Game, email: string, displayName: string,
+export async function saveRegistration(sql: Sql, game: Game, email: string, displayName: string, country: Country,
   gift: { title: string; source_url: string; image_url: string | null; price_confirmed: boolean; wrap_paper: string; wrap_ribbon: string }) {
   const wrap = normalizeWrap(gift.wrap_paper, gift.wrap_ribbon);
   if (game.status !== 'registration') throw new Error('Gifts are locked. The game has started.');
+  if (!isCountry(country)) throw new Error('Pick the United States, Canada or the United Kingdom.');
   return sql.begin(async (tx) => {
-    const p = await tx`insert into players (game_id, email, display_name) values (${game.id}, ${email}, ${displayName})
-      on conflict (game_id, email) do update set display_name = excluded.display_name returning id`;
+    const p = await tx`insert into players (game_id, email, display_name, country) values (${game.id}, ${email}, ${displayName}, ${country})
+      on conflict (game_id, email) do update set display_name = excluded.display_name, country = excluded.country returning id`;
     const pid = p[0].id as number;
     await tx`insert into gifts (game_id, player_id, title, source_url, image_url, price_confirmed, wrap_paper, wrap_ribbon)
       values (${game.id}, ${pid}, ${gift.title}, ${gift.source_url}, ${gift.image_url}, ${gift.price_confirmed}, ${wrap.paper}, ${wrap.ribbon})
@@ -217,14 +230,25 @@ export async function gameResults(sql: Sql, game: Game): Promise<ResultRow[]> {
   const refs = s.gifts.filter((g) => g.ref != null).map((g) => g.ref as number);
   const givers = new Map<number, string>();
   if (refs.length) {
-    const rows = await sql`select g.id, p.display_name from gifts g join players p on p.id = g.player_id where g.id in ${sql(refs)}`;
-    for (const r of rows as any[]) givers.set(r.id, r.display_name);
+    // p.* so this still works before migration 007 adds country (missing country reads as US).
+    const rows = await sql`select g.id as gift_id, p.* from gifts g join players p on p.id = g.player_id where g.id in ${sql(refs)}`;
+    for (const r of rows as any[]) givers.set(r.gift_id, r.display_name + ' ' + flagOf(r.country));
   }
+  const countryById = new Map<number, Country>();
+  const pids = (s.order || []).filter((x) => x != null);
+  if (pids.length) {
+    const rows = await sql`select * from players where id in ${sql(pids)}`;
+    for (const r of rows as any[]) countryById.set(r.id, toCountry(r.country));
+  }
+  const recv = (i: number) => {
+    const pid = s.order?.[i];
+    return nameOf(s, i) + ' ' + flagOf(pid != null ? countryById.get(pid) : undefined);
+  };
   return s.gifts.filter((g) => !g.removed).map((g) => ({
     num: g.id + 1,
     gift: g.title,
     giver: (g.ref != null && givers.get(g.ref)) || 'Unknown',
-    receiver: g.owner == null ? 'Nobody' : nameOf(s, g.owner),
+    receiver: g.owner == null ? 'Nobody' : recv(g.owner),
   })).sort((a, b) => a.receiver.localeCompare(b.receiver));
 }
 
