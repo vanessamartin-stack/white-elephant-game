@@ -87,6 +87,17 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
         </nav>
       </aside>
     </div>
+    <dialog class="spot" id="spot" aria-labelledby="spot-title">
+      <div class="spot-card">
+        <div class="spot-img" id="spot-img"></div>
+        <div class="spot-body">
+          <span class="wf-caption-mono" style="color:var(--wf-blue-600)" id="spot-num"></span>
+          <h2 class="wf-h4" style="margin:0;color:var(--ink)" id="spot-title"></h2>
+          <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-gray-700)" id="spot-owner"></p>
+          <button class="wf-btn" type="button" id="spot-close" autofocus>Continue</button>
+        </div>
+      </div>
+    </dialog>
   </div>
 </Base>
 
@@ -203,8 +214,10 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
         </span>
       </button>`;
     }).join('');
+    const fresh = firstRender ? [] : s.gifts.filter((g) => g.opened && !seenOpen.has(g.id));
     s.gifts.forEach((g) => { if (g.opened) seenOpen.add(g.id); else seenOpen.delete(g.id); });
     firstRender = false;
+    if (fresh.length === 1) spotlight(s, fresh[0]);
 
     // Turn order
     $('order').innerHTML = Array.from({ length: N }, (_, i) => {
@@ -229,6 +242,19 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       ($('undo-btn') as HTMLButtonElement).disabled = !data.canUndo;
     }
   }
+
+  function spotlight(s: S, g: G) {
+    const d = $('spot') as HTMLDialogElement;
+    const ref = data!.images[String(g.id)];
+    $('spot-img').innerHTML = imgIcon + (ref ? `<img src="${base}api/gift-image/${encodeURIComponent(ref)}" alt="" onerror="this.remove()">` : '');
+    $('spot-num').textContent = 'Gift No. ' + two(g.id + 1);
+    $('spot-title').textContent = g.title;
+    $('spot-owner').textContent = 'Opened by ' + P(s, g.owner!);
+    if (!d.open) d.showModal();
+  }
+  const spot = $('spot') as HTMLDialogElement;
+  $('spot-close').addEventListener('click', () => spot.close());
+  spot.addEventListener('click', (e) => { if (e.target === spot) spot.close(); });
 
   async function refresh() {
     if (busy || document.hidden) return;
@@ -323,6 +349,18 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   .board :global(.pip) { width: 8px; height: 8px; border-radius: 50%; }
   .board :global(.o-chip) { align-self: flex-start; padding: 5px 10px; border-radius: var(--radius-pill); }
   .board :global(.we-reveal) { animation: weReveal 400ms var(--ease-out); }
+  .spot { padding: 0; border: 0; background: transparent; max-width: min(720px, calc(100vw - 32px)); width: 100%; }
+  .spot::backdrop { background: color-mix(in srgb, var(--wf-blue-900) 85%, transparent); }
+  .spot[open] { animation: weSpot 350ms var(--ease-out); }
+  .spot-card { background: var(--white); border-radius: var(--radius-md); overflow: hidden; display: flex; flex-direction: column; }
+  .spot-img { position: relative; height: min(56vh, 460px); background: var(--wf-blue-100); display: flex; align-items: center; justify-content: center; color: var(--wf-blue-600); }
+  .spot-img :global(svg) { width: 64px; height: 64px; }
+  .spot-img :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12px; box-sizing: border-box; background: var(--white); }
+  .spot-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 24px; }
+  .spot-body .wf-btn { margin-top: 8px; }
+  @keyframes weSpot { from { transform: scale(.95); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (max-width: 560px) { .spot-img { height: 42vh; } .spot-body { padding: 16px; } }
+  @media (prefers-reduced-motion: reduce) { .spot[open], .board :global(.we-reveal), .board :global(.we-bow) { animation: none; } .board :global(.we-tile) { transition: none; } }
   @keyframes weBow { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-4deg); } }
   @keyframes weReveal { from { transform: scale(.95) rotateY(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
 </style>
