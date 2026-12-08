@@ -24,7 +24,7 @@ const ctaHref = live ? url('/game') : url('/register');
 const ctaText = live ? 'Watch the game board →' : 'Register and add your gift →';
 
 const steps = [
-  ['01', 'Register with your Webflow email', 'Sign in with your @webflow.com address. Your spot in the turn order stays secret until the game starts.'],
+  ['01', 'Register with your Webflow email', 'Sign in with your @webflow.com address and the private access code the organizer sends you. Your spot in the turn order stays secret until the game starts.'],
   ['02', "Pick a gift. Don't buy it yet.", 'Paste an image link of the gift you plan to bring. Swap it as often as you like until the admin starts the game.'],
   ['03', 'Join the Zoom and play', 'One shared screen runs the game. Gifts unwrap live, steals land on the board, and everyone watches it unfold together.'],
 ];
@@ -58,8 +58,7 @@ const rules = [
         <p class="wf-paragraph-xl" style="margin:0;color:var(--wf-blue-100);max-width:34rem">Bring a gift worth ${limit} or less. Open one, or steal someone else's. Three steals and it's frozen for good.</p>
         <ul class="chips">
           <li class="wf-caption">{day}</li>
-          <li class="wf-caption chip-muted">[Time] on Zoom</li>
-          <li class="wf-caption">${limit} spend limit</li>
+          <li class="wf-caption">On Zoom</li>
         </ul>
         <div class="actions">
           <a class="wf-btn" href={ctaHref}>{ctaText}</a>
@@ -75,7 +74,6 @@ const rules = [
 
   <section id="how" class="we-wrap how">
     <div style="display:flex;flex-direction:column;gap:var(--space-3);max-width:44rem">
-      <p class="wf-eyebrow" style="margin:0;color:var(--fg-2)">Three steps</p>
       <h2 class="wf-h2" style="margin:0">Register now. Shop later.</h2>
     </div>
     <div class="steps">
@@ -92,12 +90,11 @@ const rules = [
   <section id="rules" style="background:var(--bg-2)">
     <div class="we-wrap rules">
       <div style="display:flex;flex-direction:column;gap:var(--space-4)">
-        <p class="wf-eyebrow" style="margin:0;color:var(--fg-2)">The rules</p>
         <h2 class="wf-h2" style="margin:0">How a turn works</h2>
         <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2);max-width:28rem">Gifts stay wrapped until someone picks them. Every steal shows up on the board, so plan your heist in public.</p>
         <div style="display:flex;align-items:baseline;gap:var(--space-3);padding-top:var(--space-5)">
           <span class="wf-h1" style="color:var(--fg-accent-text)">${limit}</span>
-          <span class="wf-paragraph-sm" style="color:var(--fg-2)">USD spend limit per gift</span>
+          <span class="wf-paragraph-sm" style="color:var(--fg-2)">spend limit per gift</span>
         </div>
       </div>
       <ol class="rule-list">
@@ -116,7 +113,6 @@ const rules = [
     <div class="we-wrap cta-row">
       <div style="display:flex;flex-direction:column;gap:var(--space-3);max-width:40rem">
         <h2 class="wf-h2" style="margin:0;color:var(--white)">Claim your spot before {deadline}.</h2>
-        <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100)">Registration closes when the game starts. Bring your poker face.</p>
       </div>
       <a class="wf-btn" href={ctaHref}>{ctaText}</a>
     </div>

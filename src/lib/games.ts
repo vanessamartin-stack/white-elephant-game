@@ -20,6 +20,8 @@ const HISTORY_MAX = 200;
 
 const toDate = (d: unknown): string | null => {
   if (!d) return null;
+  // postgres.js parses a `date` column with new Date('YYYY-MM-DD'), which is UTC midnight,
+  // so the UTC ISO date is the stored date in any server timezone.
   if (d instanceof Date) return d.toISOString().slice(0, 10);
   return String(d).slice(0, 10);
 };

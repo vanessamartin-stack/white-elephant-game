@@ -4,7 +4,8 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { withDb, DbConfigError } from '../lib/db';
 import { listGames, createGame, updateSettings, startGame, removePlayer, roster, gameById, type Game, type RosterRow } from '../lib/games';
-import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails } from '../lib/auth';
+import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails, normalizeEmail, isAllowedEmail } from '../lib/auth';
+import { listCodes, issueCode, revokeCode, type CodeRow } from '../lib/codes';
 import { shortDate, statusLabel } from '../lib/format';
 import { url } from '../lib/url';
 
@@ -18,6 +19,9 @@ let notice = Astro.url.searchParams.get('ok') || '';
 let games: Game[] = [];
 let game: Game | null = null;
 let rows: RosterRow[] = [];
+let codes: CodeRow[] = [];
+// Plain codes exist only in this one response. They are never stored or redirected.
+let fresh: { email: string; code: string }[] = [];
 const yearParam = Number(Astro.url.searchParams.get('year')) || 0;
 
 const back = (year: number | string, ok: string) => Astro.redirect(url(`/admin?year=${year}&ok=${encodeURIComponent(ok)}`), 303);
@@ -32,6 +36,19 @@ if (admin) {
       const date = String(d.get('date') || '').trim() || null;
       const limit = Math.round(Number(d.get('spend_limit')));
       const res = await withDb(async (sql) => {
+        if (action === 'issue-codes') {
+          const list = [...new Set(String(d.get('emails') || '').split(/[\s,;]+/).map(normalizeEmail).filter(Boolean))];
+          const bad = list.filter((e) => !isAllowedEmail(e));
+          if (!list.length) return 'Add at least one email.';
+          if (bad.length) return `These are not @${ALLOWED_DOMAIN} addresses: ${bad.join(', ')}`;
+          if (list.length > 200) return 'Issue at most 200 codes at a time.';
+          for (const e of list) fresh.push({ email: e, code: await issueCode(sql, e) });
+          return null;
+        }
+        if (action === 'revoke-code') {
+          await revokeCode(sql, normalizeEmail(d.get('email')));
+          return { year: yearParam || '', ok: 'Code revoked. That person can no longer sign in.' };
+        }
         if (action === 'create') {
           const year = Math.round(Number(d.get('year')));
           if (!(year >= 2000 && year <= 2100)) return 'Enter a year between 2000 and 2100.';
@@ -52,7 +69,8 @@ if (admin) {
         return 'Unknown action.';
       });
       if (typeof res === 'string') error = res;
-      else return back(res.year, res.ok);
+      else if (res) return back(res.year, res.ok);
+      else Astro.response.headers.set('cache-control', 'no-store');
     }
   } catch (e: any) {
     console.error('admin: action', e);
@@ -63,6 +81,7 @@ if (admin) {
       games = await listGames(sql);
       game = games.find((g) => g.year === yearParam) || games[0] || null;
       if (game) rows = await roster(sql, game.id);
+      codes = await listCodes(sql);
     });
   } catch (e) {
     console.error('admin: load', e);
@@ -76,6 +95,9 @@ const missing = rows.length - withGift;
 const canStart = !!g && g.status === 'registration' && rows.length >= 2 && missing === 0;
 const startNote = !g ? '' : g.status !== 'registration' ? '' : rows.length < 2 ? 'At least 2 players need to register first.'
   : missing ? `${missing} player${missing === 1 ? '' : 's'} still need${missing === 1 ? 's' : ''} to add a gift.` : 'Everyone has a gift. You can start.';
+const codeByEmail = new Map(codes.map((c) => [c.email, c]));
+const rosterNoCode = rows.map((r) => r.email).filter((e) => !codeByEmail.has(e));
+const fmtTime = (t: string | null) => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never');
 const nextYear = (games[0]?.year ?? new Date().getFullYear() - 1) + 1;
 const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : url('/game');
 ---
@@ -118,7 +140,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
               <div class="field"><label class="wf-input-label" for="ng-year">Year</label><input class="we-field" id="ng-year" name="year" type="number" min="2000" max="2100" required value={nextYear} /></div>
               <div class="field"><label class="wf-input-label" for="ng-name">Game name <span class="we-muted">(optional)</span></label><input class="we-field" id="ng-name" name="name" type="text" maxlength="80" placeholder={`White Elephant ${nextYear}`} /></div>
               <div class="field"><label class="wf-input-label" for="ng-date">Game date <span class="we-muted">(optional)</span></label><input class="we-field" id="ng-date" name="date" type="date" /></div>
-              <div class="field"><label class="wf-input-label" for="ng-limit">Spend limit (USD)</label><input class="we-field" id="ng-limit" name="spend_limit" type="number" min="1" step="1" required value={g?.spend_limit ?? 25} /></div>
+              <div class="field"><label class="wf-input-label" for="ng-limit">Spend limit ($)</label><input class="we-field" id="ng-limit" name="spend_limit" type="number" min="1" step="1" required value={g?.spend_limit ?? 25} /></div>
               <button class="wf-btn cc-small" type="submit">Create game</button>
             </form>
           </details>
@@ -129,12 +151,65 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
           {error && <p class="we-msg cc-error" role="alert">{error}</p>}
           {notice && !error && <p class="we-msg cc-ok" role="status">{notice}</p>}
 
+          <section aria-label="Access codes" class="card" id="codes">
+            <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+              <h2 class="wf-h5" style="margin:0">Access codes</h2>
+              <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">Everyone signs in with their email and their own code. A code only works with the email it was issued for. Send each code privately, for example in a Slack DM, never in a shared channel. Issuing a new code for an email replaces the old one.</p>
+            </div>
+            {fresh.length > 0 && (
+              <div class="fresh" role="status">
+                <p class="wf-paragraph-sm" style="margin:0;font-weight:600">Copy these now. They are shown once and are not stored.</p>
+                <table class="we-table" style="min-width:0">
+                  <thead><tr><th class="wf-caption">Email</th><th class="wf-caption">Code</th></tr></thead>
+                  <tbody>{fresh.map((f) => <tr><td class="wf-paragraph-sm">{f.email}</td><td class="wf-caption-mono" style="user-select:all">{f.code}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+            <form method="post" class="settings">
+              <input type="hidden" name="action" value="issue-codes" />
+              <div class="field">
+                <label class="wf-input-label" for="we-code-emails">Emails to issue codes for</label>
+                <textarea class="we-field" id="we-code-emails" name="emails" rows="3" required placeholder={`one@${ALLOWED_DOMAIN}, two@${ALLOWED_DOMAIN}`} aria-describedby="we-code-help">{rosterNoCode.join('\n')}</textarea>
+                <span id="we-code-help" class="wf-paragraph-xs" style="color:var(--fg-2)">One per line or comma separated, up to 200. Only @{ALLOWED_DOMAIN} addresses. Admin emails need a code too.</span>
+              </div>
+              <div><button class="wf-btn cc-secondary" type="submit">Issue codes</button></div>
+            </form>
+            {codes.length === 0 ? (
+              <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">No codes issued yet.</p>
+            ) : (
+              <div style="overflow-x:auto">
+                <table class="we-table">
+                  <thead><tr><th class="wf-caption">Email</th><th class="wf-caption">Issued</th><th class="wf-caption">Last sign-in</th><th class="wf-caption"><span class="sr-only">Actions</span></th></tr></thead>
+                  <tbody>
+                    {codes.map((c) => (
+                      <tr>
+                        <td class="wf-paragraph-sm">{c.email}{c.locked_until && new Date(c.locked_until) > new Date() && <span class="wf-paragraph-xs" style="display:block;color:var(--fg-2)">Locked after wrong codes</span>}</td>
+                        <td class="wf-paragraph-sm" style="color:var(--fg-2)">{fmtTime(c.issued_at)}</td>
+                        <td class="wf-paragraph-sm" style="color:var(--fg-2)">{fmtTime(c.last_used_at)}</td>
+                        <td style="text-align:right;white-space:nowrap">
+                          <form method="post" style="display:inline" onsubmit="return confirm('Issue a new code? The old one stops working.')">
+                            <input type="hidden" name="action" value="issue-codes" /><input type="hidden" name="emails" value={c.email} />
+                            <button class="wf-btn cc-secondary cc-small" type="submit">New code</button>
+                          </form>
+                          <form method="post" style="display:inline" onsubmit="return confirm('Revoke this code? They will not be able to sign in.')">
+                            <input type="hidden" name="action" value="revoke-code" /><input type="hidden" name="email" value={c.email} />
+                            <button class="wf-btn cc-danger cc-small" type="submit">Revoke</button>
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
           {g && (
             <>
               <div class="title-row">
                 <div style="display:flex;flex-direction:column;gap:var(--space-2)">
                   <h1 class="wf-h3" style="margin:0">{g.name}</h1>
-                  <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2)">{statusLabel(g.status)} · {g.status === 'registration' ? 'Game not started' : g.status === 'live' ? 'Game in progress' : 'Game finished'}</p>
+                  <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2)">{statusLabel(g.status)}</p>
                 </div>
                 <span class="wf-tag">{g.year}</span>
               </div>
@@ -180,8 +255,8 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                   <div class="settings-grid">
                     <div class="field"><label class="wf-input-label" for="we-gname">Game name</label><input class="we-field" id="we-gname" name="name" type="text" required maxlength="80" value={g.name} /></div>
                     <div class="field"><label class="wf-input-label" for="we-date">Game date <span class="we-muted">(optional)</span></label><input class="we-field" id="we-date" name="date" type="date" value={g.date ?? ''} /></div>
-                    <div class="field"><label class="wf-input-label" for="we-limit">Spend limit (USD)</label><input class="we-field" id="we-limit" name="spend_limit" type="number" min="1" step="1" required value={g.spend_limit} /></div>
-                    <div class="field"><label class="wf-input-label" for="we-domain">Allowed email domain</label><input class="we-field" id="we-domain" type="text" value={ALLOWED_DOMAIN} disabled aria-describedby="we-domain-help" /><span id="we-domain-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Set in code. Okta will enforce this later.</span></div>
+                    <div class="field"><label class="wf-input-label" for="we-limit">Spend limit ($)</label><input class="we-field" id="we-limit" name="spend_limit" type="number" min="1" step="1" required value={g.spend_limit} /></div>
+                    <div class="field"><label class="wf-input-label" for="we-domain">Allowed email domain</label><input class="we-field" id="we-domain" type="text" value={ALLOWED_DOMAIN} disabled aria-describedby="we-domain-help" /><span id="we-domain-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Set in code. Sign-in also needs a private access code.</span></div>
                   </div>
                   <div><button class="wf-btn cc-secondary" type="submit">Save settings</button></div>
                 </form>
@@ -272,5 +347,6 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
   .badge { display: inline-block; padding: 5px 10px; border-radius: var(--radius-pill); }
   .badge.ok { background: var(--wf-green-100); color: var(--wf-green-800); }
   .badge.warn { background: var(--wf-cream); color: var(--wf-brown); }
+  .fresh { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--bg-accent); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

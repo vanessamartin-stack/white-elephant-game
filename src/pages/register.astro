@@ -4,20 +4,23 @@ import Icon from '../components/Icon.astro';
 import Hearth from '../components/Hearth.astro';
 import { withDb, DbConfigError } from '../lib/db';
 import { currentGame, playerByEmail, saveRegistration, type Game, type RosterRow } from '../lib/games';
-import { getUser, signIn, isAllowedEmail, normalizeEmail, isAdmin, ALLOWED_DOMAIN } from '../lib/auth';
+import { getUser, isAdmin } from '../lib/auth';
 import { resolveImageUrl, isHttpUrl } from '../lib/images';
 import { longDate } from '../lib/format';
 import { url } from '../lib/url';
 import { PAPERS, RIBBONS, DEFAULT_PAPER, DEFAULT_RIBBON, isValidWrap, wrapColors } from '../lib/wraps';
 
-let user = await getUser(Astro);
+const signedIn = await getUser(Astro);
+// Registration needs a private access code, so sign in first.
+if (!signedIn) return Astro.redirect(url('/signin?next=' + encodeURIComponent('/register')), 303);
+const user = signedIn;
 let game: Game | null = null;
 let me: RosterRow | null = null;
 let error = '';
 let saved = Astro.url.searchParams.get('saved') === '1';
 let dbDown = false;
 
-const form = { email: user?.email ?? '', name: '', title: '', link: '', price: false, paper: DEFAULT_PAPER, ribbon: DEFAULT_RIBBON };
+const form = { email: user.email, name: '', title: '', link: '', price: false, paper: DEFAULT_PAPER, ribbon: DEFAULT_RIBBON };
 
 try {
   game = await withDb((sql) => currentGame(sql));
@@ -29,7 +32,6 @@ try {
 
 if (Astro.request.method === 'POST' && game && !dbDown) {
   const d = await Astro.request.formData();
-  form.email = normalizeEmail(user?.email ?? d.get('email'));
   form.name = String(d.get('name') ?? '').trim().slice(0, 40);
   form.title = String(d.get('title') ?? '').trim().slice(0, 80);
   form.link = String(d.get('link') ?? '').trim().slice(0, 2000);
@@ -37,20 +39,18 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   form.paper = String(d.get('paper') ?? DEFAULT_PAPER);
   form.ribbon = String(d.get('ribbon') ?? DEFAULT_RIBBON);
 
-  if (!isAllowedEmail(form.email)) error = `Use your @${ALLOWED_DOMAIN} email address.`;
-  else if (!form.name) error = 'Add the name you want on the board.';
+  if (!form.name) error = 'Add the name you want on the board.';
   else if (!form.title) error = 'Add a name for your gift.';
   else if (!isHttpUrl(form.link)) error = 'Paste a link that starts with https://';
   else if (!isValidWrap(form.paper, form.ribbon)) error = 'Pick a wrapping paper and a ribbon color that shows up on it.';
-  else if (!form.price) error = `Confirm your gift costs $${game.spend_limit} USD or less.`;
+  else if (!form.price) error = `Confirm your gift costs $${game.spend_limit} or less.`;
   else if (game.status !== 'registration') error = 'Gifts are locked. The game has started.';
 
   if (!error) {
     try {
-      if (!user) user = await signIn(Astro, form.email);
       const image = await resolveImageUrl(form.link);
       const g = game;
-      await withDb((sql) => saveRegistration(sql, g, user!.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
+      await withDb((sql) => saveRegistration(sql, g, user.email, form.name, { title: form.title, source_url: form.link, image_url: image, price_confirmed: true, wrap_paper: form.paper, wrap_ribbon: form.ribbon }));
       return Astro.redirect(url('/register?saved=1'), 303);
     } catch (e) {
       console.error('register: save', e);
@@ -59,10 +59,10 @@ if (Astro.request.method === 'POST' && game && !dbDown) {
   }
 }
 
-if (user && game && !dbDown) {
+if (game && !dbDown) {
   try {
     const g = game;
-    me = await withDb((sql) => playerByEmail(sql, g.id, user!.email));
+    me = await withDb((sql) => playerByEmail(sql, g.id, user.email));
   } catch (e) { console.error('register: load', e); }
   if (me && Astro.request.method !== 'POST') {
     form.name = me.display_name;
@@ -89,11 +89,11 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
       <a href={url('/')} class="brand"><Icon name="package" /><span class="wf-h6">{game?.name ?? 'White Elephant 2026'}</span></a>
       <div style="display:flex;flex-direction:column;gap:var(--space-3)">
         <h1 class="wf-h3" style="margin:0;color:var(--white)">Pull up a chair. Pick a gift.</h1>
-        <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100)">{day} · <span style="color:var(--wf-gray-400)">[Time]</span> on Zoom</p>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--wf-blue-100)">{day} · on Zoom</p>
       </div>
       <Hearth />
       <ul class="tips">
-        <li><span class="wf-caption-mono num">01</span><span class="wf-paragraph">Keep it at or under ${limit} USD.</span></li>
+        <li><span class="wf-caption-mono num">01</span><span class="wf-paragraph">Keep it at or under ${limit}.</span></li>
         <li><span class="wf-caption-mono num">02</span><span class="wf-paragraph">Don't buy it yet. Share an image link so the board can preview it.</span></li>
         <li><span class="wf-caption-mono num">03</span><span class="wf-paragraph">Change your gift any time until the admin starts the game.</span></li>
       </ul>
@@ -103,15 +103,15 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
       <div class="top">
         <span class="wf-tag">{!game ? 'No game yet' : locked ? 'Gifts locked' : 'Registration open'}</span>
         <span class="wf-paragraph-sm" style="color:var(--fg-2)">
-          {user ? <>Signed in as {user.email} · {admin && <><a href={url('/admin')}>Admin</a> · </>}<a href={url('/api/auth/signout')}>Sign out</a></> : 'Turn order shuffles when the game starts.'}
+          Signed in as {user.email} · {admin && <><a href={url('/admin')}>Admin</a> · </>}<a href={url('/api/auth/signout')}>Sign out</a>
         </span>
       </div>
       <div style="display:flex;flex-direction:column;gap:var(--space-2)">
         <h2 class="wf-h3" style="margin:0">{me?.gift ? 'Your gift' : 'Register and add your gift'}</h2>
-        <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2);max-width:36rem">Tell us who you are and what you plan to bring. Everyone sees it wrapped until someone opens it.</p>
+        <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2);max-width:36rem">Tell us who you are and what you plan to bring.</p>
       </div>
 
-      {saved && !error && <p class="we-msg cc-ok" role="status">Gift saved. You can come back and change it until the game starts.</p>}
+      {saved && !error && <p class="we-msg cc-ok" role="status">Gift saved.</p>}
       {error && <p class="we-msg cc-error" role="alert">{error}</p>}
       {!game && !dbDown && <p class="we-msg cc-info">There is no game set up yet. An admin needs to create this year's game first.</p>}
       {locked && <p class="we-msg cc-info">The game has started, so gifts are locked. <a href={url('/game')}>Watch the board</a>.</p>}
@@ -120,8 +120,8 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
         <form method="post" class="form" id="reg-form">
           <div class="field">
             <label class="wf-input-label" for="we-email">Webflow email</label>
-            <input class="we-field" id="we-email" name="email" type="email" required placeholder={`you@${ALLOWED_DOMAIN}`} autocomplete="email" aria-describedby="we-email-help" value={form.email} readonly={!!user} disabled={disabled} />
-            <span id="we-email-help" class="wf-paragraph-xs" style="color:var(--fg-2)">{user ? 'You are signed in with this address.' : `Only @${ALLOWED_DOMAIN} addresses can join. This also signs you in.`}</span>
+            <input class="we-field" id="we-email" type="email" aria-describedby="we-email-help" value={form.email} readonly />
+            <span id="we-email-help" class="wf-paragraph-xs" style="color:var(--fg-2)">You are signed in with this address.</span>
           </div>
           <div class="field">
             <label class="wf-input-label" for="we-name">Name on the board</label>
@@ -135,7 +135,7 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
           <div class="field">
             <label class="wf-input-label" for="we-img">Gift image link</label>
             <input class="we-field" id="we-img" name="link" type="url" required placeholder="https://" aria-describedby="we-img-help" value={form.link} disabled={disabled} />
-            <span id="we-img-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Paste a direct image link or a product page. The board shows it once your gift is opened.</span>
+            <span id="we-img-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Paste an image or product page link.</span>
           </div>
           <fieldset class="field wrap-set" aria-describedby="we-wrap-help">
             <legend class="wf-input-label">Wrapping paper</legend>
@@ -164,11 +164,8 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
           </fieldset>
           <label class="check">
             <input type="checkbox" name="price" checked={form.price} disabled={disabled} required />
-            <span class="wf-paragraph-sm">My gift costs ${limit} USD or less.</span>
+            <span class="wf-paragraph-sm">My gift costs ${limit} or less.</span>
           </label>
-          <div class="note">
-            <span class="wf-paragraph-sm"><strong style="font-weight:600">Hold off on buying.</strong> You can edit or swap your gift until the game starts. After that, it locks.</span>
-          </div>
           <div class="actions">
             <button class="wf-btn" type="submit" disabled={disabled} id="save-btn">{me?.gift ? 'Update my gift →' : 'Save my gift →'}</button>
             <a class="wf-btn cc-secondary" href={url('/#rules')}>Back to rules</a>
@@ -186,7 +183,7 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
                 <div class="b-box"></div><div class="b-lid"></div><div class="b-rib"></div>
                 <div class="b-bow l"></div><div class="b-bow r"></div>
               </div>
-              <span class="wf-caption" style="color:var(--fg-2)">This is how your gift will look on the board. Look for it during the game.</span>
+              <span class="wf-caption" style="color:var(--fg-2)">Wrapped</span>
             </div>
             <div class="pv-col">
               <div class="pv-open">
@@ -199,7 +196,7 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
                 </div>
                 <div style="padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-1)">
                   <span class="wf-paragraph-sm pv-title" id="pv-title">{form.title || 'Your gift name'}</span>
-                  <span class="wf-paragraph-xs" style="color:var(--wf-gray-700)">With {form.name || '[player]'}</span>
+                  <span class="wf-paragraph-xs" style="color:var(--wf-gray-700)">Held by whoever opened or stole it</span>
                 </div>
               </div>
               <span class="wf-caption" style="color:var(--fg-2)">Opened</span>
