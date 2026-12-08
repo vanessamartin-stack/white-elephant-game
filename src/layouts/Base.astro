@@ -2,6 +2,9 @@
 import '../styles/global.css';
 interface Props { title?: string; description?: string }
 const { title = 'White Elephant', description = 'White Elephant gift game for the Webflow SE team holiday party.' } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const ogImage = new URL(`${base}/og-image.png`, Astro.url.origin).toString();
+const pageUrl = new URL(Astro.url.pathname, Astro.url.origin).toString();
 ---
 <!doctype html>
 <html lang="en">
@@ -10,6 +13,16 @@ const { title = 'White Elephant', description = 'White Elephant gift game for th
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="White Elephant Party with gifts, trees and a smiling sun in the snow" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={ogImage} />
     <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

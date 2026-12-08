@@ -16,6 +16,7 @@
     "astro": "astro",
     "db:setup": "node scripts/migrate.mjs",
     "cf:types": "wrangler types",
+    "og": "node scripts/make-og.mjs",
     "postinstall": "wrangler types"
   },
   "dependencies": {
