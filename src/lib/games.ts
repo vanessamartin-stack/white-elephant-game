@@ -1,7 +1,8 @@
 // Data access and game actions for games, players and gifts.
 import type { Sql } from './db';
-import { WhiteElephant, type GameState } from './game-logic';
+import { WhiteElephant, nameOf, type GameState } from './game-logic';
 import { normalizeWrap, wrapColors } from './wraps';
+import { deleteUpload, isUpload } from './images';
 
 export type Status = 'registration' | 'live' | 'done';
 
@@ -145,6 +146,33 @@ export async function applyMove(sql: Sql, gameId: number, move: Move): Promise<G
   });
 }
 
+import type { ResultRow } from './results';
+
+/** Final table: who brought each gift and who takes it home. Only for finished games. */
+export async function gameResults(sql: Sql, game: Game): Promise<ResultRow[]> {
+  const s = game.state;
+  if (game.status !== 'done' || !s) return [];
+  const refs = s.gifts.filter((g) => g.ref != null).map((g) => g.ref as number);
+  const givers = new Map<number, string>();
+  if (refs.length) {
+    const rows = await sql`select g.id, p.display_name from gifts g join players p on p.id = g.player_id where g.id in ${sql(refs)}`;
+    for (const r of rows as any[]) givers.set(r.id, r.display_name);
+  }
+  return s.gifts.map((g) => ({
+    num: g.id + 1,
+    gift: g.title,
+    giver: (g.ref != null && givers.get(g.ref)) || 'Unknown',
+    receiver: g.owner == null ? 'Nobody' : nameOf(s, g.owner),
+  })).sort((a, b) => a.receiver.localeCompare(b.receiver));
+}
+
+/** Deletes a game (players and gifts cascade) and, best effort, its uploaded photos. */
+export async function deleteGame(sql: Sql, gameId: number) {
+  const imgs = await sql`select image_url from gifts where game_id = ${gameId}`;
+  await sql`delete from games where id = ${gameId}`;
+  await Promise.all((imgs as any[]).map((r) => r.image_url).filter(isUpload).map((v: string) => deleteUpload(v).catch(() => {})));
+}
+
 /** Board payload: state plus gift images by board id (image only for opened gifts) and wrap colors (wrapped gifts only). */
 export async function boardPayload(sql: Sql, game: Game) {
   const s = game.state;
@@ -173,5 +201,6 @@ export async function boardPayload(sql: Sql, game: Game) {
   return {
     game: { id: game.id, year: game.year, name: game.name, status: game.status, spend_limit: game.spend_limit },
     state: s, images, wraps, canUndo: game.history.length > 0,
+    results: game.status === 'done' ? await gameResults(sql, game) : undefined,
   };
 }

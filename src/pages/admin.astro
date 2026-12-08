@@ -3,7 +3,8 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { withDb, DbConfigError } from '../lib/db';
-import { listGames, createGame, updateSettings, startGame, removePlayer, roster, gameById, type Game, type RosterRow } from '../lib/games';
+import { listGames, createGame, updateSettings, startGame, removePlayer, roster, gameById, deleteGame, gameResults, type Game, type RosterRow } from '../lib/games';
+import type { ResultRow } from '../lib/results';
 import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails, normalizeEmail, isAllowedEmail } from '../lib/auth';
 import { resetPin } from '../lib/codes';
 import { shortDate, statusLabel } from '../lib/format';
@@ -19,9 +20,10 @@ let notice = Astro.url.searchParams.get('ok') || '';
 let games: Game[] = [];
 let game: Game | null = null;
 let rows: RosterRow[] = [];
+let results: ResultRow[] = [];
 const yearParam = Number(Astro.url.searchParams.get('year')) || 0;
 
-const back = (year: number | string, ok: string) => Astro.redirect(url(`/admin?year=${year}&ok=${encodeURIComponent(ok)}`), 303);
+const back = (year: number | string, ok: string) => Astro.redirect(url(`/admin?${year ? 'year=' + year + '&' : ''}ok=${encodeURIComponent(ok)}`), 303);
 
 if (admin) {
   try {
@@ -55,6 +57,11 @@ if (admin) {
           return { year: g.year, ok: 'Settings saved.' };
         }
         if (action === 'start') { await startGame(sql, g); return { year: g.year, ok: 'Game started. Open the board to share it.' }; }
+        if (action === 'delete') {
+          if (String(d.get('confirmYear') || '').trim() !== String(g.year)) return `Type ${g.year} to confirm deleting this game.`;
+          await deleteGame(sql, g.id);
+          return { year: '', ok: `Deleted the ${g.year} game.` };
+        }
         if (action === 'remove') { await removePlayer(sql, g, Number(d.get('playerId'))); return { year: g.year, ok: 'Player removed.' }; }
         return 'Unknown action.';
       });
@@ -63,13 +70,14 @@ if (admin) {
     }
   } catch (e: any) {
     console.error('admin: action', e);
-    error = e?.code === '23505' ? 'A game for that year already exists.' : e instanceof Error ? e.message : 'That did not save. Try again.';
+    error = e?.code === '23505' ? 'A game for that year already exists. Pick a different year, or open that game and delete it first.' : e instanceof Error ? e.message : 'That did not save. Try again.';
   }
   try {
     await withDb(async (sql) => {
       games = await listGames(sql);
       game = games.find((g) => g.year === yearParam) || games[0] || null;
       if (game) rows = await roster(sql, game.id);
+      if (game && game.status === 'done') results = await gameResults(sql, game);
     });
   } catch (e) {
     console.error('admin: load', e);
@@ -206,6 +214,29 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                 </form>
               </section>
 
+              {g.status === 'done' && (
+                <section aria-label="Who mails what" class="card roster results" data-rows={JSON.stringify(results)} data-file={`white-elephant-${g.year}.csv`}>
+                  <div class="roster-head">
+                    <h2 class="wf-h5" style="margin:0">Who mails what</h2>
+                    <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center">
+                      <span class="wf-paragraph-xs" style="color:var(--fg-2)" data-res-status role="status"></span>
+                      <button class="wf-btn cc-small" type="button" data-res-copy>Copy table</button>
+                      <button class="wf-btn cc-secondary cc-small" type="button" data-res-csv>Download CSV</button>
+                    </div>
+                  </div>
+                  <div style="overflow-x:auto">
+                    <table class="we-table">
+                      <thead><tr><th class="wf-caption">Gift</th><th class="wf-caption">Brought by</th><th class="wf-caption">Goes to</th></tr></thead>
+                      <tbody>
+                        {results.map((r) => (
+                          <tr><td class="wf-paragraph-sm">{r.gift}</td><td class="wf-paragraph-sm">{r.giver}</td><td class="wf-paragraph-sm" style="font-weight:600">{r.receiver}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
               <section aria-label="Roster" class="card roster">
                 <div class="roster-head">
                   <h2 class="wf-h5" style="margin:0">Roster</h2>
@@ -252,6 +283,29 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                   </div>
                 )}
               </section>
+
+              <section aria-label="Delete this game" class="card danger">
+                <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+                  <h2 class="wf-h5" style="margin:0">Delete this game</h2>
+                  <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">Removes the {g.year} game, its players, gifts and uploaded photos. This can't be undone.</p>
+                </div>
+                <div><button class="wf-btn cc-danger" type="button" id="del-open">Delete game</button></div>
+                <dialog id="del-dialog" class="del-dialog" aria-labelledby="del-title">
+                  <form method="post" class="del-form">
+                    <input type="hidden" name="action" value="delete" /><input type="hidden" name="gameId" value={g.id} />
+                    <h2 class="wf-h5" id="del-title" style="margin:0">Delete {g.name}?</h2>
+                    <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">Everything for this year goes away for good.</p>
+                    <div class="field">
+                      <label class="wf-input-label" for="del-year">Type {g.year} to confirm</label>
+                      <input class="we-field" id="del-year" name="confirmYear" type="text" inputmode="numeric" autocomplete="off" required pattern={String(g.year)} data-year={g.year} />
+                    </div>
+                    <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+                      <button class="wf-btn cc-danger" type="submit" id="del-go" disabled>Delete game</button>
+                      <button class="wf-btn cc-secondary" type="button" id="del-cancel">Cancel</button>
+                    </div>
+                  </form>
+                </dialog>
+              </section>
             </>
           )}
         </main>
@@ -260,7 +314,25 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
   </div>
 </Base>
 
+<script>
+  import { bindResults } from '../lib/results';
+  const res = document.querySelector<HTMLElement>('.results[data-rows]');
+  if (res) bindResults(res);
+  const dlg = document.getElementById('del-dialog') as HTMLDialogElement | null;
+  if (dlg) {
+    const input = document.getElementById('del-year') as HTMLInputElement;
+    const go = document.getElementById('del-go') as HTMLButtonElement;
+    document.getElementById('del-open')!.addEventListener('click', () => { input.value = ''; go.disabled = true; dlg.showModal(); input.focus(); });
+    document.getElementById('del-cancel')!.addEventListener('click', () => dlg.close());
+    input.addEventListener('input', () => { go.disabled = input.value.trim() !== input.dataset.year; });
+  }
+</script>
+
 <style>
+  .danger { border-color: color-mix(in srgb, var(--wf-red) 40%, transparent); }
+  .del-dialog { border: 0; padding: 0; border-radius: var(--radius-md); max-width: min(440px, calc(100vw - 32px)); width: 100%; }
+  .del-dialog::backdrop { background: color-mix(in srgb, var(--wf-blue-900) 70%, transparent); }
+  .del-form { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
   .page { min-height: 100vh; background: var(--bg-2); }
   .top { background: var(--wf-blue-900); color: var(--white); }
   .top-row { padding-top: var(--space-4); padding-bottom: var(--space-4); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }

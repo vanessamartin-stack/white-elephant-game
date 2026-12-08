@@ -69,6 +69,24 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
             <p class="wf-paragraph-xs" id="err" role="alert" style="margin:0;color:var(--wf-yellow-soft)"></p>
           </div>
         </header>
+        <section class="wrap-up" id="wrapup" hidden aria-labelledby="wrapup-title">
+          <div class="wrap-head">
+            <div>
+              <h2 class="wf-h5" style="margin:0;color:var(--ink)" id="wrapup-title">Who mails what</h2>
+              <p class="wf-paragraph-xs" style="margin:0;color:var(--wf-gray-700)" id="res-status" role="status"></p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="wf-btn cc-small" type="button" id="res-copy">Copy table</button>
+              <button class="wf-btn cc-small cc-secondary" type="button" id="res-csv">Download CSV</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="res-table">
+              <thead><tr><th class="wf-caption">Gift</th><th class="wf-caption">Brought by</th><th class="wf-caption">Goes to</th></tr></thead>
+              <tbody id="res-body"></tbody>
+            </table>
+          </div>
+        </section>
         <div class="tiles" id="tiles"></div>
       </main>
 
@@ -87,6 +105,11 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
         </nav>
       </aside>
     </div>
+    <div class="steal" id="steal" role="status" aria-live="polite" hidden>
+      <p class="wf-h5 steal-msg" id="steal-msg"></p>
+      <p class="wf-paragraph-lg steal-freeze" id="steal-freeze" hidden></p>
+    </div>
+    <div class="confetti" id="confetti" aria-hidden="true"></div>
     <dialog class="spot" id="spot" aria-labelledby="spot-title">
       <div class="spot-card">
         <div class="spot-img" id="spot-img"></div>
@@ -104,7 +127,9 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 <script>
   type G = { id: number; title: string; opened: boolean; owner: number | null; steals: number; ref?: number };
   type S = { n: number; active: number; next: number; blocked: number | null; phase: 'play' | 'final' | 'done'; log: string[]; gifts: G[]; names: string[] };
-  type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; wraps?: Record<string, { box: string; lid: string; rib: string; label: string }>; canUndo: boolean };
+  type Row = { num: number; gift: string; giver: string; receiver: string };
+  type Payload = { game: { id: number; year: number; name: string; status: string }; state: S | null; images: Record<string, string | null>; wraps?: Record<string, { box: string; lid: string; rib: string; label: string }>; canUndo: boolean; results?: Row[] };
+  import { copyText, toTSV, downloadCSV } from '../lib/results';
 
   const root = document.getElementById('board')!;
   const base = root.dataset.base || '/';
@@ -116,6 +141,10 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   let lastKey = '';
   const seenOpen = new Set<number>();
   let firstRender = true;
+  let prevState: S | null = null;
+  let celebrated = false;
+  let resultsKey = '';
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const wraps = [
     { box: '#146ef5', lid: '#0055d4', rib: '#ffffff' },
@@ -163,8 +192,8 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       hint = 'Swap with anyone holding an unfrozen gift, or keep yours.';
       turn = 'Final turn';
     } else {
-      title = "That's a wrap";
-      hint = 'Every gift has a home. Happy holidays, everyone.';
+      title = "That's a wrap!";
+      hint = 'Every gift has a new home. Thanks for playing, team. Happy holidays!';
       turn = 'Game over';
     }
     $('title').textContent = title; $('hint').textContent = hint;
@@ -218,6 +247,8 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
     s.gifts.forEach((g) => { if (g.opened) seenOpen.add(g.id); else seenOpen.delete(g.id); });
     firstRender = false;
     if (fresh.length === 1) spotlight(s, fresh[0]);
+    else if (prevState) detectSteal(prevState, s);
+    prevState = s;
 
     // Turn order
     $('order').innerHTML = Array.from({ length: N }, (_, i) => {
@@ -235,12 +266,121 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       ? s.log.slice(0, 5).map((t, i) => `<p class="wf-paragraph-xs" style="margin:0;color:${i === 0 ? '#ffffff' : '#cee2ff'}">${esc(t)}</p>`).join('')
       : `<p class="wf-paragraph-xs" style="margin:0;color:#cee2ff">No moves yet. ${esc(P(s, 0))} opens the first gift.</p>`;
 
+    renderResults();
+
     // Admin controls
     if (isAdmin) {
       ($('keep-btn') as HTMLButtonElement).hidden = s.phase !== 'final';
       ($('skip-btn') as HTMLButtonElement).hidden = !canSkip(s);
       ($('undo-btn') as HTMLButtonElement).disabled = !data.canUndo;
     }
+  }
+
+  // ---- Wrap-up: results table and a one-time confetti burst ----
+  function renderResults() {
+    const done = data!.game.status === 'done' && !!data!.results;
+    const box = $('wrapup');
+    box.hidden = !done;
+    if (!done) { resultsKey = ''; return; }
+    const rows = data!.results!;
+    const k = JSON.stringify(rows);
+    if (k !== resultsKey) {
+      resultsKey = k;
+      $('res-body').innerHTML = rows.map((r) => `<tr><td class="wf-paragraph-sm">${esc(r.gift)}</td><td class="wf-paragraph-sm">${esc(r.giver)}</td><td class="wf-paragraph-sm" style="font-weight:600">${esc(r.receiver)}</td></tr>`).join('');
+    }
+    if (!celebrated) { celebrated = true; confetti(); }
+  }
+  $('res-copy').addEventListener('click', async () => {
+    const ok = await copyText(toTSV(data?.results || []));
+    $('res-status').textContent = ok ? 'Copied. Paste it into a doc or sheet.' : 'Copy failed. Select the table instead.';
+  });
+  $('res-csv').addEventListener('click', () => downloadCSV(data?.results || [], `white-elephant-${data?.game.year}.csv`));
+
+  function confetti() {
+    if (reduceMotion.matches) return;
+    const c = $('confetti');
+    const colors = ['#146ef5', '#3b89ff', '#ff6b00', '#ffae13', '#ffffff'];
+    const W = window.innerWidth;
+    for (let i = 0; i < 90; i++) {
+      const p = document.createElement('span');
+      p.className = 'bit';
+      p.style.left = Math.random() * W + 'px';
+      p.style.background = colors[i % colors.length];
+      if (i % 3 === 0) p.style.borderRadius = '50%';
+      c.appendChild(p);
+      const dx = (Math.random() - 0.5) * 240;
+      const dy = window.innerHeight + 60;
+      const rot = (Math.random() - 0.5) * 1080;
+      p.animate([
+        { transform: 'translate(0,-20px) rotate(0)', opacity: 1 },
+        { transform: `translate(${dx}px,${dy}px) rotate(${rot}deg)`, opacity: 0.9 },
+      ], { duration: 1800 + Math.random() * 1400, delay: Math.random() * 500, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' })
+        .finished.then(() => p.remove(), () => p.remove());
+    }
+  }
+
+  // ---- Steal moment: detected by diffing polls, like the reveal ----
+  type Moment = { msg: string; freeze?: string; gift: number; from: number; to: number; pipIndex: number };
+  const queue: Moment[] = [];
+  let showing = false;
+
+  function detectSteal(a: S, b: S) {
+    if (a.n !== b.n) return;
+    for (const g of b.gifts) {
+      const old = a.gifts[g.id];
+      if (!old || !old.opened || !g.opened) continue;
+      if (g.steals !== old.steals + 1 || g.owner === old.owner || g.owner == null || old.owner == null) continue;
+      const swap = a.phase === 'final' && b.phase === 'done';
+      const thief = P(b, g.owner), victim = P(b, old.owner);
+      const m: Moment = { gift: g.id, from: old.owner, to: g.owner, pipIndex: g.steals - 1,
+        msg: swap ? `🔄 ${thief} swapped with ${victim} and takes the ${g.title}!` : `🎅 ${thief} stole the ${g.title} from ${victim}!` };
+      if (g.steals >= 3) m.freeze = `Frozen! ❄️ It stays with ${thief}.`;
+      queue.push(m);
+    }
+    if (!showing) next();
+  }
+
+  function next() {
+    const m = queue.shift();
+    if (!m) { showing = false; return; }
+    showing = true;
+    const box = $('steal');
+    $('steal-msg').textContent = m.msg;
+    const fz = $('steal-freeze');
+    fz.hidden = !m.freeze; fz.textContent = m.freeze || '';
+    box.hidden = false;
+    const ms = m.freeze ? 3300 : 2500;
+    box.style.animationDuration = ms + 'ms';
+    box.classList.remove('go'); void box.offsetWidth; box.classList.add('go');
+    if (!reduceMotion.matches) { flyGift(m); pulseTile(m); }
+    setTimeout(() => { box.hidden = true; next(); }, ms);
+  }
+
+  function flyGift(m: Moment) {
+    const rows = $('order').children;
+    const a = rows[m.from] as HTMLElement | undefined, b = rows[m.to] as HTMLElement | undefined;
+    if (!a || !b) return;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const chip = document.createElement('span');
+    chip.className = 'fly'; chip.textContent = '🎁';
+    chip.style.left = ra.left + ra.width / 2 + 'px'; chip.style.top = ra.top + ra.height / 2 + 'px';
+    document.body.appendChild(chip);
+    const dx = rb.left - ra.left, dy = rb.top - ra.top;
+    chip.animate([
+      { transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 - 60}px)) scale(1.4)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.8)`, opacity: 0 },
+    ], { duration: 900, easing: 'cubic-bezier(.3,.7,.4,1)' }).finished.then(() => chip.remove(), () => chip.remove());
+    b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 300, delay: 800 });
+  }
+
+  function pulseTile(m: Moment) {
+    const tile = $('tiles').querySelector(`[data-gift="${m.gift}"]`) as HTMLElement | null;
+    if (!tile) return;
+    tile.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-3deg) scale(1.04)' }, { transform: 'rotate(3deg) scale(1.04)' }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
+    const pip = tile.querySelectorAll('.pip')[m.pipIndex] as HTMLElement | undefined;
+    pip?.animate([{ transform: 'scale(.2)' }, { transform: 'scale(1.8)' }, { transform: 'scale(1)' }], { duration: 450, delay: 300, easing: 'ease-out' });
+    if (m.freeze) tile.animate([{ boxShadow: '0 0 0 0 #6ca7ff' }, { boxShadow: '0 0 0 12px #6ca7ff00' }], { duration: 700, delay: 2400 });
   }
 
   function spotlight(s: S, g: G) {
@@ -360,6 +500,25 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   .spot-body .wf-btn { margin-top: 8px; }
   @keyframes weSpot { from { transform: scale(.95); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (max-width: 560px) { .spot-img { height: 42vh; } .spot-body { padding: 16px; } }
+  .wrap-up { background: var(--white); color: var(--ink); border-radius: var(--radius-md); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .wrap-up[hidden] { display: none; }
+  .wrap-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .res-table { width: 100%; border-collapse: collapse; min-width: 420px; }
+  .res-table th { text-align: left; padding: 10px 12px; color: var(--wf-gray-700); border-bottom: 1px solid var(--wf-gray-200); }
+  .res-table :global(td) { padding: 10px 12px; border-bottom: 1px solid var(--wf-gray-200); }
+  .res-table :global(tr:last-child td) { border-bottom: 0; }
+  .steal { position: fixed; left: 50%; top: 50%; z-index: 50; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px 28px; border-radius: var(--radius-md); background: var(--white); color: var(--ink); text-align: center; box-shadow: 0 30px 80px color-mix(in srgb, var(--wf-blue-900) 60%, transparent); border: 4px solid var(--wf-orange); pointer-events: none; }
+  .steal[hidden] { display: none; }
+  .steal-msg { margin: 0; }
+  .steal-freeze { margin: 8px 0 0; color: var(--wf-blue-600); font-weight: 600; }
+  .steal.go { animation: weSteal 2.5s var(--ease-out) both; }
+  .steal.go .steal-freeze { animation: weFreeze 500ms var(--ease-out) 900ms both; }
+  @keyframes weSteal { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.9) rotate(-2deg); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.03) rotate(1deg); } 20% { transform: translate(-50%, -50%) scale(1) rotate(0); } 88% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.98); } }
+  @keyframes weFreeze { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+  .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+  .confetti :global(.bit) { position: absolute; top: 0; width: 9px; height: 14px; border-radius: 2px; }
+  :global(.fly) { position: fixed; z-index: 55; font-size: 32px; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .steal.go, .steal.go .steal-freeze { animation: none; } }
   @media (prefers-reduced-motion: reduce) { .spot[open], .board :global(.we-reveal), .board :global(.we-bow) { animation: none; } .board :global(.we-tile) { transition: none; } }
   @keyframes weBow { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-4deg); } }
   @keyframes weReveal { from { transform: scale(.95) rotateY(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
