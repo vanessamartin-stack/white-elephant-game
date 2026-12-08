@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mittens preview</title>
+<style>
+  body { margin: 0; background: #001535; font-family: system-ui, sans-serif; color: #cee2ff; }
+  p { margin: 0; padding: 16px 24px; font-size: 14px; }
+  .zoom { width: 1440px; }
+  .big { transform: scale(2.2); transform-origin: top left; width: 1440px; height: 150px; margin-bottom: 190px; }
+</style>
+</head>
+<body>
+<p>Actual size (full width)</p>
+<svg viewBox="0 0 1440 150" style="display:block;width:100%;height:150px">
+  <path d="M-20 26 Q360 92 720 40 T1460 30" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"/>
+  <g id="row"></g>
+</svg>
+<p>Zoomed in (2.2×) to check the shapes</p>
+<div style="overflow:hidden;width:100%">
+  <svg class="big" viewBox="0 0 660 150" width="660" height="150">
+    <path d="M-20 40 Q330 70 680 40" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"/>
+    <g id="zoomrow"></g>
+  </svg>
+</div>
+<script>
+  const ns = 'http://www.w3.org/2000/svg';
+  function mitten(x, y, c, k) {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('transform', `translate(${x},${y})`);
+    g.innerHTML = `
+      <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"/>
+      <path d="M-14 16 C-26 24 -30 38 -24 46 C-20 52 -14 48 -13 42 Z" fill="${c}"/>
+      <path d="M-15 16 h30 v34 q0 22 -15 22 q-15 0 -15 -22 Z" fill="${c}"/>
+      <path d="M-13 44 Q-10 38 -6 40" fill="none" stroke="${k}" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+      <rect x="-17" y="4" width="34" height="14" rx="3" fill="${k}"/>
+      <path d="M-12 11 h24" stroke="${c}" stroke-width="2" stroke-dasharray="3 3"/>
+      <circle cx="0" cy="34" r="4" fill="${k}" opacity=".9"/>`;
+    return g;
+  }
+  const list = [
+    [140,44,'#ff6b00','#ffffff'],[335,58,'#ffffff','#146ef5'],[530,64,'#146ef5','#ffffff'],
+    [725,56,'#ff6b00','#ffffff'],[920,44,'#ffffff','#ff6b00'],[1115,38,'#146ef5','#ffffff'],
+    [1310,34,'#ff6b00','#ffffff']];
+  const row = document.getElementById('row');
+  list.forEach(m => row.appendChild(mitten(...m)));
+  const z = document.getElementById('zoomrow');
+  [[110,44,'#ff6b00','#ffffff'],[330,50,'#ffffff','#146ef5'],[550,44,'#146ef5','#ffffff']]
+    .forEach(m => z.appendChild(mitten(...m)));
+</script>
+</body>
+</html>
