@@ -1,11 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Glass of eggnog: cinnamon stick, whipped cream, creamy nog, nutmeg -->
-  <rect x="38" y="2" width="5" height="22" rx="2.5" fill="#662B00" transform="rotate(18 40 13)"/>
-  <path d="M14 20 h36 l-5 38 a4 4 0 0 1 -4 3.5 h-18 a4 4 0 0 1 -4 -3.5 Z" fill="#FFEFD0" stroke="#146EF5" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M15.4 30 h33.2 l-3.9 27.6 a3 3 0 0 1 -3 2.4 h-18.4 a3 3 0 0 1 -3 -2.4 Z" fill="#FFE1A8"/>
-  <path d="M12 21 q4 -9 10 -5 q3 -7 10 -4 q7 -4 10 4 q7 -3 9 5 Z" fill="#FFFFFF" stroke="#146EF5" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="26" cy="40" r="1.6" fill="#662B00" opacity=".55"/>
-  <circle cx="35" cy="46" r="1.6" fill="#662B00" opacity=".55"/>
-  <circle cx="30" cy="52" r="1.6" fill="#662B00" opacity=".55"/>
-  <rect x="20" y="33" width="4" height="18" rx="2" fill="#FFFFFF" opacity=".6"/>
+  <!-- Eggnog in a short tumbler, nutmeg dusted on top -->
+  <path d="M10 12 h44 l-4 44 a5 5 0 0 1 -5 4.5 h-26 a5 5 0 0 1 -5 -4.5 Z" fill="#EAF2FF" stroke="#146EF5" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M13.4 22 h37.2 l-3 32.6 a3 3 0 0 1 -3 2.7 h-25.2 a3 3 0 0 1 -3 -2.7 Z" fill="#FFE7B3"/>
+  <ellipse cx="32" cy="22" rx="18.6" ry="3" fill="#FFF3D6"/>
+  <circle cx="24" cy="21.6" r="1.5" fill="#8A4B12"/>
+  <circle cx="30" cy="22.8" r="1.2" fill="#8A4B12"/>
+  <circle cx="35" cy="21.2" r="1.5" fill="#8A4B12"/>
+  <circle cx="41" cy="22.4" r="1.2" fill="#8A4B12"/>
+  <circle cx="27.5" cy="20.6" r="1" fill="#8A4B12"/>
+  <circle cx="38.5" cy="23.2" r="1" fill="#8A4B12"/>
+  <rect x="17" y="27" width="3.5" height="24" rx="1.75" fill="#FFFFFF" opacity=".55"/>
 </svg>

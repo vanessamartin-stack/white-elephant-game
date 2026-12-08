@@ -1,9 +1,23 @@
 ---
-const mittens = [
-  { x: 140, y: 44, c: '#ff6b00', k: '#ffffff' }, { x: 335, y: 58, c: '#ffffff', k: '#146ef5' }, { x: 530, y: 64, c: '#146ef5', k: '#ffffff' },
-  { x: 725, y: 56, c: '#ff6b00', k: '#ffffff' }, { x: 920, y: 44, c: '#ffffff', k: '#ff6b00' }, { x: 1115, y: 38, c: '#146ef5', k: '#ffffff' },
-  { x: 1310, y: 34, c: '#ff6b00', k: '#ffffff' },
+// Clothesline: M-20 26 Q360 92 720 40 T1460 30 (second curve's control point is 1080,-12).
+// Each mitten's clip sits exactly on the line at its x.
+const seg = (x: number, a: [number, number], b: [number, number], c: [number, number]) => {
+  let lo = 0, hi = 1;
+  for (let n = 0; n < 40; n++) {
+    const t = (lo + hi) / 2;
+    const xt = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * b[0] + t * t * c[0];
+    if (xt < x) lo = t; else hi = t;
+  }
+  const t = (lo + hi) / 2;
+  return (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * b[1] + t * t * c[1];
+};
+const lineY = (x: number) => (x <= 720 ? seg(x, [-20, 26], [360, 92], [720, 40]) : seg(x, [720, 40], [1080, -12], [1460, 30]));
+const base = [
+  { x: 140, c: '#ff6b00', k: '#ffffff' }, { x: 335, c: '#ffffff', k: '#146ef5' }, { x: 530, c: '#146ef5', k: '#ffffff' },
+  { x: 725, c: '#ff6b00', k: '#ffffff' }, { x: 920, c: '#ffffff', k: '#ff6b00' }, { x: 1115, c: '#146ef5', k: '#ffffff' },
+  { x: 1310, c: '#ff6b00', k: '#ffffff' },
 ];
+const mittens = base.map((m) => ({ ...m, y: Math.round(lineY(m.x) + 4) }));
 ---
 <svg viewBox="0 0 1440 150" preserveAspectRatio="xMidYMin slice" style="display:block;width:100%;height:150px" aria-hidden="true">
   <path d="M-20 26 Q360 92 720 40 T1460 30" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"></path>
