@@ -132,8 +132,8 @@ a:hover { color: var(--wf-blue-600); }
 @keyframes weFall { from { transform: translate3d(0,0,0); } to { transform: translate3d(var(--drift, 20px), var(--fall, 800px), 0); } }
 .we-steam { animation: weSteam 3.2s ease-in-out infinite; transform-origin: center bottom; }
 @keyframes weSteam { 0%,100% { opacity: .15; transform: translateY(6px); } 50% { opacity: .8; transform: translateY(-6px); } }
-.we-sway { animation: weSway 4s ease-in-out infinite; transform-origin: 50% 0; }
-@keyframes weSway { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+.we-sway { animation: weSway 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes weSway { 0%,100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
 .we-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: weFlicker 1.6s ease-in-out infinite; }
 @keyframes weFlicker { 0%,100% { transform: scale(1,1); } 30% { transform: scale(.94,1.08); } 60% { transform: scale(1.04,.94); } }
 .we-enter { animation: weEnter 400ms var(--ease-out) both; }

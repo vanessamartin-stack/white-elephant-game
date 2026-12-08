@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mittens sway preview</title>
+<style>
+  body { margin: 0; background: #001535; font-family: system-ui, sans-serif; color: #cee2ff; }
+  p { margin: 0; padding: 16px 24px; font-size: 14px; }
+  .we-sway { animation: weSway 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+  @keyframes weSway { 0%,100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+</style>
+</head>
+<body>
+<p>Mittens preview: new shape and gentler sway (actual size)</p>
+<svg viewBox="0 0 1440 150" preserveAspectRatio="xMidYMin slice" style="display:block;width:100%;height:150px">
+  <path d="M-20 26 Q360 92 720 40 T1460 30" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"/>
+  <g id="row"></g>
+</svg>
+<p>Zoomed in</p>
+<svg viewBox="0 0 700 150" style="display:block;width:100%;height:330px">
+  <path d="M-20 40 Q350 70 720 40" fill="none" stroke="#cee2ff" stroke-width="2" opacity=".6"/>
+  <g id="zoom"></g>
+</svg>
+<script>
+  const ns = 'http://www.w3.org/2000/svg';
+  function mitten(x, y, c, k, i) {
+    const outer = document.createElementNS(ns, 'g');
+    outer.setAttribute('transform', `translate(${x},${y})`);
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('class', 'we-sway');
+    g.setAttribute('style', `animation-delay:-${(i * 1.3).toFixed(1)}s;animation-duration:${(4.6 + (i % 3) * 0.5).toFixed(1)}s`);
+    const ribs = [-9, -4, 1, 6, 11].map(rx => `<rect x="${rx - 1}" y="43" width="2" height="7" rx="1" fill="${c}" opacity=".35"/>`).join('');
+    g.innerHTML = `
+      <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"/>
+      <ellipse cx="${i % 2 ? 15 : -15}" cy="22" rx="6" ry="8" fill="${c}"/>
+      <path d="M-14 40 V18 Q-14 4 0 4 Q14 4 14 18 V40 Z" fill="${c}"/>
+      <rect x="-14" y="24" width="28" height="5" fill="${k}"/>
+      <rect x="-15" y="40" width="30" height="13" rx="2" fill="${k}"/>${ribs}`;
+    outer.appendChild(g);
+    return outer;
+  }
+  const list = [
+    [140,44,'#ff6b00','#ffffff'],[335,58,'#ffffff','#146ef5'],[530,64,'#146ef5','#ffffff'],
+    [725,56,'#ff6b00','#ffffff'],[920,44,'#ffffff','#ff6b00'],[1115,38,'#146ef5','#ffffff'],
+    [1310,34,'#ff6b00','#ffffff']];
+  const row = document.getElementById('row');
+  list.forEach((m, i) => row.appendChild(mitten(...m, i)));
+  const z = document.getElementById('zoom');
+  [[120,46,'#ff6b00','#ffffff'],[350,54,'#ffffff','#146ef5'],[580,46,'#146ef5','#ffffff']]
+    .forEach((m, i) => z.appendChild(mitten(...m, i)));
+</script>
+</body>
+</html>
