@@ -1,8 +1,8 @@
 ---
 const mittens = [
-  { x: 140, y: 44, c: '#ff6b00' }, { x: 335, y: 58, c: '#ffffff' }, { x: 530, y: 64, c: '#146ef5' },
-  { x: 725, y: 56, c: '#ff6b00' }, { x: 920, y: 44, c: '#ffffff' }, { x: 1115, y: 38, c: '#146ef5' },
-  { x: 1310, y: 34, c: '#ff6b00' },
+  { x: 140, y: 44, c: '#ff6b00', k: '#ffffff' }, { x: 335, y: 58, c: '#ffffff', k: '#146ef5' }, { x: 530, y: 64, c: '#146ef5', k: '#ffffff' },
+  { x: 725, y: 56, c: '#ff6b00', k: '#ffffff' }, { x: 920, y: 44, c: '#ffffff', k: '#ff6b00' }, { x: 1115, y: 38, c: '#146ef5', k: '#ffffff' },
+  { x: 1310, y: 34, c: '#ff6b00', k: '#ffffff' },
 ];
 ---
 <svg viewBox="0 0 1440 150" preserveAspectRatio="xMidYMin slice" style="display:block;width:100%;height:150px" aria-hidden="true">
@@ -11,9 +11,12 @@ const mittens = [
     <g transform={`translate(${m.x},${m.y})`}>
       <g class="we-sway" style={`animation-delay:-${(i * 0.7).toFixed(1)}s`}>
         <rect x="-3" y="-8" width="6" height="14" rx="1" fill="#ababab"></rect>
-        <rect x="-17" y="4" width="34" height="12" rx="3" fill="#ffffff"></rect>
-        <path d="M-15 16 h30 v40 q0 18 -15 18 q-15 0 -15 -18 Z" fill={m.c}></path>
-        <ellipse cx="-17" cy="42" rx="7" ry="12" fill={m.c}></ellipse>
+        <path d="M-14 16 C-26 24 -30 38 -24 46 C-20 52 -14 48 -13 42 Z" fill={m.c}></path>
+        <path d="M-15 16 h30 v34 q0 22 -15 22 q-15 0 -15 -22 Z" fill={m.c}></path>
+        <path d="M-13 44 Q-10 38 -6 40" fill="none" stroke={m.k} stroke-width="2" stroke-linecap="round" opacity=".5"></path>
+        <rect x="-17" y="4" width="34" height="14" rx="3" fill={m.k}></rect>
+        <path d="M-12 11 h24" stroke={m.c} stroke-width="2" stroke-dasharray="3 3"></path>
+        <circle cx="0" cy="34" r="4" fill={m.k} opacity=".9"></circle>
       </g>
     </g>
   ))}
