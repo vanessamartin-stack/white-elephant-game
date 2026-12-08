@@ -57,11 +57,12 @@ const rules = [
         <p class="wf-paragraph-xl" style="margin:0;color:var(--wf-blue-100);max-width:34rem">Friendly competition. Probably some questionable gifts. Definitely a good time.</p>
         <ul class="chips">
           <li class="wf-paragraph-lg">📅 {day}</li>
+          <li class="wf-paragraph-lg" aria-hidden="true">·</li>
           <li class="wf-paragraph-lg">💻 On Zoom</li>
         </ul>
         <div class="actions">
-          <a class="wf-btn" href={ctaHref}>{ctaText}</a>
-          <a class="wf-btn cc-secondary" href="#rules">Read the rules</a>
+          <a class="wf-btn hero-cta" href={ctaHref}>{ctaText}</a>
+          <a class="wf-btn cc-secondary hero-ghost" href="#rules">Read the rules</a>
         </div>
       </div>
     </div>
@@ -171,7 +172,11 @@ const rules = [
   .hero :global(.hero-scene) { z-index: 1; margin-top: var(--space-6); }
   @media (min-width: 1000px) { .hero :global(.hero-scene) { margin-top: calc(-1 * clamp(180px, 22vw, 340px)); } }
   .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .chips li { padding: 10px 20px; font-weight: 600; color: var(--white); background: color-mix(in srgb, var(--wf-blue) 35%, transparent); border: 1px solid color-mix(in srgb, var(--wf-blue-100) 50%, transparent); border-radius: var(--radius-pill); }
+  .chips { align-items: center; column-gap: var(--space-3); }
+  .chips li { font-weight: 600; color: var(--white); }
+  .hero-cta, .hero-cta:hover { background: var(--white); border-color: var(--white); color: var(--wf-blue-600); box-shadow: 0 6px 18px rgba(0, 21, 53, .25); }
+  .hero-cta:hover { background: #fff3d6; border-color: #fff3d6; color: var(--wf-blue-600); }
+  .hero-ghost { border-color: var(--white) !important; }
   .chip-muted { color: var(--wf-gray-400); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
   .how { padding-top: var(--space-9); padding-bottom: var(--space-9); display: flex; flex-direction: column; gap: var(--space-7); }
