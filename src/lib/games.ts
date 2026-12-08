@@ -8,7 +8,7 @@ export type Status = 'registration' | 'live' | 'done';
 
 export interface Game {
   id: number; year: number; name: string; date: string | null; spend_limit: number;
-  status: Status; turn_order: number[] | null; state: GameState | null; history: GameState[];
+  status: Status; turn_order: number[] | null; state: GameState | null; history: GameState[]; is_demo: boolean;
 }
 export interface Player { id: number; game_id: number; email: string; display_name: string }
 export interface Gift {
@@ -26,23 +26,64 @@ const toDate = (d: unknown): string | null => {
   if (d instanceof Date) return d.toISOString().slice(0, 10);
   return String(d).slice(0, 10);
 };
-const fixGame = (g: any): Game => ({ ...g, date: toDate(g.date), history: g.history || [] });
+const fixGame = (g: any): Game => ({ ...g, date: toDate(g.date), history: g.history || [], is_demo: !!g.is_demo });
 
-/** The game shown on the public pages: the newest year. */
+/** The game shown on the public pages: the newest real (non-demo) year. */
 export async function currentGame(sql: Sql): Promise<Game | null> {
-  const r = await sql`select * from games order by year desc limit 1`;
+  const r = await sql`select * from games where not is_demo order by year desc limit 1`;
   return r[0] ? fixGame(r[0]) : null;
 }
 export async function gameByYear(sql: Sql, year: number): Promise<Game | null> {
-  const r = await sql`select * from games where year = ${year}`;
+  const r = await sql`select * from games where year = ${year} and not is_demo`;
   return r[0] ? fixGame(r[0]) : null;
+}
+
+// ---- Demo game: a throwaway game for testing, never public. ----
+// It uses a sentinel year outside the 2000–2100 range admins can create, so the unique year never collides.
+export const DEMO_YEAR = 1;
+
+export async function demoGame(sql: Sql): Promise<Game | null> {
+  const r = await sql`select * from games where is_demo order by id limit 1`;
+  return r[0] ? fixGame(r[0]) : null;
+}
+
+const DEMO_PLAYERS: { name: string; gift: string; paper: string; ribbon: string }[] = [
+  { name: 'Demo Elf Jingle', gift: 'Cozy knit socks', paper: 'blue', ribbon: 'white' },
+  { name: 'Demo Elf Tinsel', gift: 'Pour-over coffee kit', paper: 'white', ribbon: 'orange' },
+  { name: 'Demo Elf Sprinkles', gift: 'Desk succulent', paper: 'charcoal', ribbon: 'gold' },
+  { name: 'Demo Elf Pudding', gift: 'Mini Bluetooth speaker', paper: 'sky', ribbon: 'navy' },
+  { name: 'Demo Elf Snowflake', gift: 'Hot cocoa sampler', paper: 'navy', ribbon: 'gold' },
+  { name: 'Demo Elf Gumdrop', gift: '1000-piece puzzle', paper: 'orange', ribbon: 'white' },
+  { name: 'Demo Elf Cocoa', gift: 'Scented candle', paper: 'white', ribbon: 'blue' },
+  { name: 'Demo Elf Mistletoe', gift: 'Card game for groups', paper: 'charcoal', ribbon: 'white' },
+];
+
+/** Deletes any demo game (players, gifts, uploads) and seeds a fresh one in registration. */
+export async function resetDemoGame(sql: Sql): Promise<Game> {
+  const old = await sql`select id from games where is_demo`;
+  for (const r of old as any[]) await deleteGame(sql, r.id);
+  return sql.begin(async (tx) => {
+    const g = await tx`insert into games (year, name, date, spend_limit, is_demo)
+      values (${DEMO_YEAR}, 'Demo game', null, 25, true) returning *`;
+    const gid = g[0].id as number;
+    let i = 0;
+    for (const p of DEMO_PLAYERS) {
+      i++;
+      const w = normalizeWrap(p.paper, p.ribbon);
+      const pr = await tx`insert into players (game_id, email, display_name) values (${gid}, ${'demo' + i + '@demo.invalid'}, ${p.name}) returning id`;
+      // No image: the board shows its placeholder icon. example.com is a reserved, always-up domain.
+      await tx`insert into gifts (game_id, player_id, title, source_url, image_url, price_confirmed, wrap_paper, wrap_ribbon)
+        values (${gid}, ${pr[0].id}, ${p.gift}, 'https://example.com/', null, true, ${w.paper}, ${w.ribbon})`;
+    }
+    return fixGame(g[0]);
+  });
 }
 export async function gameById(sql: Sql, id: number): Promise<Game | null> {
   const r = await sql`select * from games where id = ${id}`;
   return r[0] ? fixGame(r[0]) : null;
 }
 export async function listGames(sql: Sql): Promise<Game[]> {
-  return (await sql`select * from games order by year desc`).map(fixGame);
+  return (await sql`select * from games where not is_demo order by year desc`).map(fixGame);
 }
 
 export async function createGame(sql: Sql, year: number, name: string, date: string | null, spendLimit: number): Promise<Game> {
@@ -199,7 +240,7 @@ export async function boardPayload(sql: Sql, game: Game) {
     }
   }
   return {
-    game: { id: game.id, year: game.year, name: game.name, status: game.status, spend_limit: game.spend_limit },
+    game: { id: game.id, year: game.year, name: game.name, status: game.status, spend_limit: game.spend_limit, is_demo: game.is_demo },
     state: s, images, wraps, canUndo: game.history.length > 0,
     results: game.status === 'done' ? await gameResults(sql, game) : undefined,
   };

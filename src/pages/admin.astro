@@ -3,7 +3,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { withDb, DbConfigError } from '../lib/db';
-import { listGames, createGame, updateSettings, startGame, removePlayer, roster, gameById, deleteGame, gameResults, type Game, type RosterRow } from '../lib/games';
+import { listGames, demoGame, resetDemoGame, createGame, updateSettings, startGame, removePlayer, roster, gameById, deleteGame, gameResults, type Game, type RosterRow } from '../lib/games';
 import type { ResultRow } from '../lib/results';
 import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails, normalizeEmail, isAllowedEmail } from '../lib/auth';
 import { resetPin } from '../lib/codes';
@@ -22,8 +22,10 @@ let game: Game | null = null;
 let rows: RosterRow[] = [];
 let results: ResultRow[] = [];
 const yearParam = Number(Astro.url.searchParams.get('year')) || 0;
+const demoView = Astro.url.searchParams.has('demo');
+let demo: Game | null = null;
 
-const back = (year: number | string, ok: string) => Astro.redirect(url(`/admin?${year ? 'year=' + year + '&' : ''}ok=${encodeURIComponent(ok)}`), 303);
+const back = (year: number | string, ok: string) => Astro.redirect(url(`/admin?${year === 'demo' ? 'demo&' : year ? 'year=' + year + '&' : ''}ok=${encodeURIComponent(ok)}`), 303);
 
 if (admin) {
   try {
@@ -48,8 +50,14 @@ if (admin) {
           const g = await createGame(sql, year, name || `White Elephant ${year}`, date, limit);
           return { year: g.year, ok: 'Game created.' };
         }
-        const g = await gameById(sql, gid);
-        if (!g) return 'That game no longer exists.';
+        if (action === 'demo-reset') {
+          await resetDemoGame(sql);
+          return { year: 'demo', ok: 'Fresh demo game ready with 8 players. Start it when you like.' };
+        }
+        const found = await gameById(sql, gid);
+        if (!found) return 'That game no longer exists.';
+        // Keep redirects on the demo view when acting on the demo game.
+        const g = found.is_demo ? { ...found, year: 'demo' as any } as Game : found;
         if (action === 'settings') {
           if (!name) return 'Add a game name.';
           if (!(limit > 0)) return 'Spend limit must be at least $1.';
@@ -58,6 +66,7 @@ if (admin) {
         }
         if (action === 'start') { await startGame(sql, g); return { year: g.year, ok: 'Game started. Open the board to share it.' }; }
         if (action === 'delete') {
+          if (found.is_demo) return 'Use Create / reset demo for the demo game.';
           if (String(d.get('confirmYear') || '').trim() !== String(g.year)) return `Type ${g.year} to confirm deleting this game.`;
           await deleteGame(sql, g.id);
           return { year: '', ok: `Deleted the ${g.year} game.` };
@@ -75,7 +84,8 @@ if (admin) {
   try {
     await withDb(async (sql) => {
       games = await listGames(sql);
-      game = games.find((g) => g.year === yearParam) || games[0] || null;
+      demo = await demoGame(sql);
+      game = demoView ? demo : games.find((g) => g.year === yearParam) || games[0] || null;
       if (game) rows = await roster(sql, game.id);
       if (game && game.status === 'done') results = await gameResults(sql, game);
     });
@@ -92,7 +102,8 @@ const canStart = !!g && g.status === 'registration' && rows.length >= 2 && missi
 const startNote = !g ? '' : g.status !== 'registration' ? '' : rows.length < 2 ? 'At least 2 players need to register first.'
   : missing ? `${missing} player${missing === 1 ? '' : 's'} still need${missing === 1 ? 's' : ''} to add a gift.` : 'Everyone has a gift. You can start.';
 const nextYear = (games[0]?.year ?? new Date().getFullYear() - 1) + 1;
-const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : url('/game');
+const isDemo = !!g?.is_demo;
+const boardHref = isDemo ? url('/game?demo=1') : g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : url('/game');
 ---
 <Base title="Admin · White Elephant">
   <div class="page">
@@ -126,6 +137,23 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
               <span class="wf-paragraph-sm" style="color:var(--fg-2)">{shortDate(x.date) ?? 'No date'} · {statusLabel(x.status)}</span>
             </a>
           ))}
+          <section aria-label="Demo game" class="demo-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)">
+              <h2 class="wf-h6" style="margin:0">Demo game</h2>
+              <span class="wf-caption badge demo">Demo</span>
+            </div>
+            <p class="wf-paragraph-xs" style="margin:0;color:var(--fg-2)">A private practice game with 8 fake players and gifts. Nobody else sees it, and real games are untouched.</p>
+            {demo && (
+              <a href={url('/admin?demo')} aria-current={isDemo ? 'page' : undefined} class:list={['game-link', { current: isDemo }]}>
+                <span class="wf-h6">Demo</span>
+                <span class="wf-paragraph-sm" style="color:var(--fg-2)">{statusLabel(demo.status)}</span>
+              </a>
+            )}
+            <form method="post" onsubmit={demo ? "return confirm('Reset the demo game? Its players, gifts and moves are deleted and a fresh demo is created.')" : undefined}>
+              <input type="hidden" name="action" value="demo-reset" />
+              <button class="wf-btn cc-secondary cc-small" type="submit">Create / reset demo</button>
+            </form>
+          </section>
           <details class="new-game" open={games.length === 0}>
             <summary class="wf-btn cc-secondary cc-small">New game</summary>
             <form method="post" class="new-form">
@@ -163,7 +191,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                   <h1 class="wf-h3" style="margin:0">{g.name}</h1>
                   <p class="wf-paragraph-lg" style="margin:0;color:var(--fg-2)">{statusLabel(g.status)}</p>
                 </div>
-                <span class="wf-tag">{g.year}</span>
+                {isDemo ? <span class="wf-caption badge demo">Demo</span> : <span class="wf-tag">{g.year}</span>}
               </div>
 
               <section aria-label="Start the game" class="start on-dark">
@@ -284,7 +312,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                 )}
               </section>
 
-              <section aria-label="Delete this game" class="card danger">
+              {!isDemo && <section aria-label="Delete this game" class="card danger">
                 <div style="display:flex;flex-direction:column;gap:var(--space-2)">
                   <h2 class="wf-h5" style="margin:0">Delete this game</h2>
                   <p class="wf-paragraph-sm" style="margin:0;color:var(--fg-2)">Removes the {g.year} game, its players, gifts and uploaded photos. This can't be undone.</p>
@@ -305,7 +333,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                     </div>
                   </form>
                 </dialog>
-              </section>
+              </section>}
             </>
           )}
         </main>
@@ -367,6 +395,8 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
   .we-table tr:last-child td { border-bottom: 0; }
   .badge { display: inline-block; padding: 5px 10px; border-radius: var(--radius-pill); }
   .badge.ok { background: var(--wf-green-100); color: var(--wf-green-800); }
+  .badge.demo { background: var(--wf-cream); color: var(--wf-brown); }
+  .demo-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px dashed var(--wf-blue-300); }
   .badge.warn { background: var(--wf-cream); color: var(--wf-brown); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

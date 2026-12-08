@@ -3,23 +3,27 @@
 import Base from '../layouts/Base.astro';
 import Snow from '../components/Snow.astro';
 import { withDb } from '../lib/db';
-import { currentGame, gameByYear, boardPayload } from '../lib/games';
+import { currentGame, gameByYear, demoGame, boardPayload } from '../lib/games';
 import { getUser, isAdmin } from '../lib/auth';
 import { url } from '../lib/url';
 
 const year = Number(Astro.url.searchParams.get('year')) || 0;
+const admin = isAdmin(await getUser(Astro));
+// ?demo opens the demo game, for admins only. Others get the normal "no game" board.
+const demo = admin && Astro.url.searchParams.has('demo');
 let payload: Awaited<ReturnType<typeof boardPayload>> | null = null;
 let error = '';
-try {
-  payload = await withDb(async (sql) => {
-    const g = year ? await gameByYear(sql, year) : await currentGame(sql);
-    return g ? boardPayload(sql, g) : null;
-  });
-} catch (e) {
-  console.error('game: db', e);
-  error = 'Could not reach the database.';
+if (!Astro.url.searchParams.has('demo') || demo) {
+  try {
+    payload = await withDb(async (sql) => {
+      const g = demo ? await demoGame(sql) : year ? await gameByYear(sql, year) : await currentGame(sql);
+      return g ? boardPayload(sql, g) : null;
+    });
+  } catch (e) {
+    console.error('game: db', e);
+    error = 'Could not reach the database.';
+  }
 }
-const admin = isAdmin(await getUser(Astro));
 const name = payload?.game.name ?? 'White Elephant';
 const trees = [
   [-51,11,-20,18],[34,74,54,53],[76,130,103,31],[116,183,150,10],[203,261,232,24],[287,332,309,45],[349,402,375,32],[434,492,463,26],
@@ -30,7 +34,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 ---
 <Base title={`Board · ${name}`}>
   <div class="board on-dark" id="board"
-    data-base={url('/')} data-admin={admin ? '1' : ''} data-year={year || ''}
+    data-base={url('/')} data-admin={admin ? '1' : ''} data-year={year || ''} data-demo={demo ? '1' : ''}
     data-initial={JSON.stringify(payload)}>
     <Snow count={40} fall={940} minSize={2} sizeRange={3} opacity={0.25} />
     <svg viewBox="0 0 1440 130" preserveAspectRatio="none" class="forest" aria-hidden="true">
@@ -44,6 +48,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
       <path d="M0 118 Q360 106 720 114 T1440 110 L1440 130 L0 130 Z" fill="#ffffff" opacity=".92"></path>
     </svg>
 
+    {demo && <a class="wf-caption demo-badge" href={url('/admin?demo')}>Demo game · back to admin</a>}
     <div class="layout">
       <main class="main">
         <header class="head">
@@ -135,6 +140,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   const base = root.dataset.base || '/';
   const isAdmin = !!root.dataset.admin;
   const year = root.dataset.year;
+  const demo = !!root.dataset.demo;
   const $ = (id: string) => document.getElementById(id)!;
   let data: Payload | null = JSON.parse(root.dataset.initial || 'null');
   let busy = false;
@@ -164,7 +170,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   function render() {
     if (!data) return;
     const s = data.state;
-    $('eyebrow').textContent = data.game.name + (data.game.status === 'live' ? ' · Live' : data.game.status === 'done' ? ' · Finished' : '');
+    $('eyebrow').textContent = (demo ? 'DEMO · ' : '') + data.game.name + (data.game.status === 'live' ? ' · Live' : data.game.status === 'done' ? ' · Finished' : '');
     if (!s) {
       $('title').textContent = 'The game has not started';
       $('hint').textContent = 'Gifts appear here, wrapped, once the admin starts the game.';
@@ -399,7 +405,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
   async function refresh() {
     if (busy || document.hidden) return;
     try {
-      const r = await fetch(base + 'api/game/state' + (year ? '?year=' + year : ''), { cache: 'no-store' });
+      const r = await fetch(base + 'api/game/state' + (demo ? '?demo=1' : year ? '?year=' + year : ''), { cache: 'no-store' });
       if (r.ok) { data = await r.json(); render(); $('err').textContent = ''; }
     } catch { /* keep the last board on screen */ }
   }
@@ -433,6 +439,7 @@ const front = [[-8,28,10,63],[108,141,124,67],[264,301,282,59],[393,436,415,50],
 </script>
 
 <style>
+  .demo-badge { position: relative; z-index: 2; display: inline-block; margin-bottom: 16px; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--wf-orange, var(--wf-yellow-soft)); color: var(--wf-blue-900); text-decoration: none; }
   .board { position: relative; min-height: 100vh; overflow: hidden; box-sizing: border-box; padding: 32px 32px 150px; background: var(--wf-blue-900); color: var(--white); }
   .forest { position: absolute; left: 0; bottom: 0; width: 100%; height: 130px; z-index: 0; display: block; }
   .layout { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; max-width: 1600px; margin: 0 auto; }
