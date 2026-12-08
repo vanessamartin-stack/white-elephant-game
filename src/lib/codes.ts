@@ -1,28 +1,23 @@
-// Emailed one-time sign-in codes: 6 digits, stored only as a hash, 10-minute expiry, single use.
+// Self-chosen sign-in PINs: 4 to 6 digits, stored as a salted PBKDF2-SHA256 hash.
+// The first sign-in for an email sets its PIN. An admin reset deletes the row so the next sign-in sets a new one.
 import type { Sql } from './db';
 
-export const CODE_TTL_MINUTES = 10;
 export const MAX_FAILS = 5;
 export const LOCK_MINUTES = 15;
-export const SEND_GAP_SECONDS = 60;
-export const SENDS_PER_HOUR = 5;
+// Cloudflare Workers caps PBKDF2 at 100,000 iterations.
+const ITERATIONS = 100_000;
 
-export function generateCode(): string {
-  const buf = new Uint32Array(1);
-  // Rejection sampling avoids modulo bias.
-  const limit = Math.floor(0x100000000 / 1_000_000) * 1_000_000;
-  do crypto.getRandomValues(buf); while (buf[0] >= limit);
-  return String(buf[0] % 1_000_000).padStart(6, '0');
+export function isValidPin(pin: string): boolean {
+  return /^\d{4,6}$/.test(pin);
 }
 
-export function normalizeCode(raw: unknown): string {
-  return String(raw ?? '').replace(/\D/g, '');
-}
+const hex = (b: ArrayBuffer | Uint8Array) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
+const unhex = (s: string) => new Uint8Array((s.match(/../g) ?? []).map((h) => parseInt(h, 16)));
 
-export async function hashCode(email: string, code: string): Promise<string> {
-  const data = new TextEncoder().encode(`${email}:${normalizeCode(code)}`);
-  const d = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+async function derive(pin: string, salt: Uint8Array, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return hex(bits);
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -32,58 +27,48 @@ function safeEqual(a: string, b: string): boolean {
   return r === 0;
 }
 
-export type IssueResult = { ok: true; code: string } | { ok: false; reason: 'too-soon' | 'hourly' | 'locked' };
-
-/**
- * Creates a fresh code for an email if the send limits allow it, replacing any earlier one.
- * Returns the plain code to email: never store or log it.
- */
-export async function issueCode(sql: Sql, email: string): Promise<IssueResult> {
-  const r = await sql`select
-      locked_until > now() as locked,
-      last_sent_at > now() - make_interval(secs => ${SEND_GAP_SECONDS}) as too_soon,
-      (send_window_start > now() - interval '1 hour' and send_count >= ${SENDS_PER_HOUR}) as hourly
-    from access_codes where email = ${email}`;
-  const row = r[0];
-  if (row?.locked) return { ok: false, reason: 'locked' };
-  if (row?.too_soon) return { ok: false, reason: 'too-soon' };
-  if (row?.hourly) return { ok: false, reason: 'hourly' };
-  const code = generateCode();
-  const h = await hashCode(email, code);
-  await sql`insert into access_codes (email, code_hash, expires_at, last_sent_at, send_window_start, send_count)
-    values (${email}, ${h}, now() + make_interval(mins => ${CODE_TTL_MINUTES}), now(), now(), 1)
-    on conflict (email) do update set code_hash = excluded.code_hash, issued_at = now(),
-      expires_at = excluded.expires_at, last_sent_at = now(),
-      send_window_start = case when access_codes.send_window_start > now() - interval '1 hour'
-        then access_codes.send_window_start else now() end,
-      send_count = case when access_codes.send_window_start > now() - interval '1 hour'
-        then access_codes.send_count + 1 else 1 end`;
-  return { ok: true, code };
+/** True when the email already has a PIN. */
+export async function hasPin(sql: Sql, email: string): Promise<boolean> {
+  const r = await sql`select 1 from access_codes where email = ${email} and pin_hash is not null`;
+  return r.length > 0;
 }
 
-export type VerifyResult = 'ok' | 'invalid' | 'locked';
+/** Sets the PIN only if none exists yet. Returns false when someone set one first. */
+export async function setPin(sql: Sql, email: string, pin: string): Promise<boolean> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const h = `pbkdf2$${ITERATIONS}$${await derive(pin, salt, ITERATIONS)}`;
+  const r = await sql`insert into access_codes (email, pin_hash, pin_salt, last_used_at)
+    values (${email}, ${h}, ${hex(salt)}, now())
+    on conflict (email) do update set pin_hash = excluded.pin_hash, pin_salt = excluded.pin_salt,
+      failed_attempts = 0, locked_until = null, last_used_at = now(), issued_at = now()
+      where access_codes.pin_hash is null
+    returning email`;
+  return r.length > 0;
+}
 
-/** Checks a code, counting failures. A correct code is cleared so it works once. After MAX_FAILS the email locks for LOCK_MINUTES. */
-export async function verifyCode(sql: Sql, email: string, code: string): Promise<VerifyResult> {
-  const r = await sql`select code_hash, failed_attempts, locked_until > now() as locked,
-      coalesce(expires_at > now(), false) as live
+/** Clears an email's PIN so the next sign-in sets a new one. */
+export async function resetPin(sql: Sql, email: string) {
+  await sql`delete from access_codes where email = ${email}`;
+}
+
+export type VerifyResult = 'ok' | 'invalid' | 'locked' | 'no-pin';
+
+/** Checks a PIN, counting failures. After MAX_FAILS the email locks for LOCK_MINUTES. */
+export async function verifyPin(sql: Sql, email: string, pin: string): Promise<VerifyResult> {
+  const r = await sql`select pin_hash, pin_salt, failed_attempts, coalesce(locked_until > now(), false) as locked
     from access_codes where email = ${email}`;
   const row = r[0];
-  if (!row) return 'invalid';
+  if (!row || !row.pin_hash) return 'no-pin';
   if (row.locked) return 'locked';
-  const ok = !!row.code_hash && row.live && safeEqual(await hashCode(email, code), row.code_hash);
+  const [, iter, stored] = String(row.pin_hash).split('$');
+  const ok = isValidPin(pin) && safeEqual(await derive(pin, unhex(row.pin_salt), Number(iter)), stored ?? '');
   if (ok) {
-    // Conditional on the same hash so two parallel requests cannot both use one code.
-    const used = await sql`update access_codes set code_hash = null, expires_at = null, failed_attempts = 0,
-        locked_until = null, last_used_at = now()
-      where email = ${email} and code_hash = ${row.code_hash} returning email`;
-    if (used.length) return 'ok';
-    return 'invalid';
+    await sql`update access_codes set failed_attempts = 0, locked_until = null, last_used_at = now() where email = ${email}`;
+    return 'ok';
   }
   const fails = Number(row.failed_attempts) + 1;
   if (fails >= MAX_FAILS) {
-    await sql`update access_codes set failed_attempts = 0, code_hash = null, expires_at = null,
-        locked_until = now() + make_interval(mins => ${LOCK_MINUTES}) where email = ${email}`;
+    await sql`update access_codes set failed_attempts = 0, locked_until = now() + make_interval(mins => ${LOCK_MINUTES}) where email = ${email}`;
     return 'locked';
   }
   await sql`update access_codes set failed_attempts = ${fails} where email = ${email}`;

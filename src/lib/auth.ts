@@ -1,9 +1,9 @@
 // Authentication, isolated here so it can be swapped for Okta SSO later.
 //
-// Sign-in needs an email plus a one-time code emailed to that address
-// (see src/lib/codes.ts and src/lib/email.ts). Only call signIn() after verifyCode()
-// returns 'ok'. Admins are emails in ADMIN_EMAILS and sign in the same way.
-// If email delivery is down, scripts/issue-code.mjs prints a code as a break-glass option.
+// Sign-in needs an email plus a self-chosen PIN (see src/lib/codes.ts). The first
+// sign-in for an email sets its PIN. Only call signIn() after verifyPin() returns 'ok'
+// or setPin() succeeds. Admins are emails in ADMIN_EMAILS and sign in the same way.
+// Admins reset PINs from /admin; scripts/issue-code.mjs resets one as a break-glass option.
 import type { APIContext } from 'astro';
 import { getEnv } from './env';
 

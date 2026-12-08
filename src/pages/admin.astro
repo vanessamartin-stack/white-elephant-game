@@ -1,10 +1,11 @@
 ---
-// Game admin: games by year, create, settings, start, roster, remove player.
+// Game admin: games by year, create, settings, start, roster, remove player, reset PIN.
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { withDb, DbConfigError } from '../lib/db';
 import { listGames, createGame, updateSettings, startGame, removePlayer, roster, gameById, type Game, type RosterRow } from '../lib/games';
-import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails } from '../lib/auth';
+import { getUser, isAdmin, ALLOWED_DOMAIN, adminEmails, normalizeEmail, isAllowedEmail } from '../lib/auth';
+import { resetPin } from '../lib/codes';
 import { shortDate, statusLabel } from '../lib/format';
 import { url } from '../lib/url';
 
@@ -32,6 +33,12 @@ if (admin) {
       const date = String(d.get('date') || '').trim() || null;
       const limit = Math.round(Number(d.get('spend_limit')));
       const res = await withDb(async (sql) => {
+        if (action === 'reset-pin') {
+          const email = normalizeEmail(d.get('email'));
+          if (!isAllowedEmail(email)) return `Enter a @${ALLOWED_DOMAIN} email address.`;
+          await resetPin(sql, email);
+          return { year: yearParam || '', ok: `PIN reset for ${email}. They choose a new one at next sign-in.` };
+        }
         if (action === 'create') {
           const year = Math.round(Number(d.get('year')));
           if (!(year >= 2000 && year <= 2100)) return 'Enter a year between 2000 and 2100.';
@@ -129,6 +136,18 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
           {error && <p class="we-msg cc-error" role="alert">{error}</p>}
           {notice && !error && <p class="we-msg cc-ok" role="status">{notice}</p>}
 
+          <section aria-label="Reset a PIN" class="card">
+            <h2 class="wf-h5" style="margin:0">Reset a PIN</h2>
+            <form method="post" class="reset-form" onsubmit="return confirm('Reset this PIN? Their next sign-in sets a new one.')">
+              <input type="hidden" name="action" value="reset-pin" />
+              <div class="field" style="flex:1 1 260px">
+                <label class="wf-input-label" for="we-reset-email">Email</label>
+                <input class="we-field" id="we-reset-email" name="email" type="email" required placeholder={`someone@${ALLOWED_DOMAIN}`} />
+              </div>
+              <button class="wf-btn cc-secondary" type="submit">Reset PIN</button>
+            </form>
+          </section>
+
           {g && (
             <>
               <div class="title-row">
@@ -181,7 +200,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                     <div class="field"><label class="wf-input-label" for="we-gname">Game name</label><input class="we-field" id="we-gname" name="name" type="text" required maxlength="80" value={g.name} /></div>
                     <div class="field"><label class="wf-input-label" for="we-date">Game date <span class="we-muted">(optional)</span></label><input class="we-field" id="we-date" name="date" type="date" value={g.date ?? ''} /></div>
                     <div class="field"><label class="wf-input-label" for="we-limit">Spend limit ($)</label><input class="we-field" id="we-limit" name="spend_limit" type="number" min="1" step="1" required value={g.spend_limit} /></div>
-                    <div class="field"><label class="wf-input-label" for="we-domain">Allowed email domain</label><input class="we-field" id="we-domain" type="text" value={ALLOWED_DOMAIN} disabled aria-describedby="we-domain-help" /><span id="we-domain-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Set in code. Sign-in uses a code emailed to that address.</span></div>
+                    <div class="field"><label class="wf-input-label" for="we-domain">Allowed email domain</label><input class="we-field" id="we-domain" type="text" value={ALLOWED_DOMAIN} disabled aria-describedby="we-domain-help" /><span id="we-domain-help" class="wf-paragraph-xs" style="color:var(--fg-2)">Set in code. Sign-in also needs the person's PIN.</span></div>
                   </div>
                   <div><button class="wf-btn cc-secondary" type="submit">Save settings</button></div>
                 </form>
@@ -199,7 +218,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                     <table class="we-table">
                       <thead><tr>
                         <th class="wf-caption">Player</th><th class="wf-caption">Email</th><th class="wf-caption">Gift</th><th class="wf-caption">Status</th>
-                        {g.status === 'registration' && <th class="wf-caption"><span class="sr-only">Actions</span></th>}
+                        <th class="wf-caption"><span class="sr-only">Actions</span></th>
                       </tr></thead>
                       <tbody>
                         {rows.map((r) => {
@@ -213,14 +232,18 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
                                 {r.gift && !r.gift.image_url && <span class="wf-paragraph-xs" style="display:block;color:var(--fg-2)">No image found, shows a placeholder</span>}
                               </td>
                               <td><span class={`wf-caption badge ${ready ? 'ok' : 'warn'}`}>{ready ? 'Ready' : 'Needs a gift'}</span></td>
-                              {g.status === 'registration' && (
-                                <td style="text-align:right">
-                                  <form method="post" onsubmit={`return confirm('Remove ${r.display_name.replace(/'/g, '')} and their gift?')`}>
+                              <td style="text-align:right;white-space:nowrap">
+                                <form method="post" style="display:inline" onsubmit={`return confirm('Reset the PIN for ${r.display_name.replace(/'/g, '')}? Their next sign-in sets a new one.')`}>
+                                  <input type="hidden" name="action" value="reset-pin" /><input type="hidden" name="email" value={r.email} />
+                                  <button class="wf-btn cc-secondary cc-small" type="submit">Reset PIN</button>
+                                </form>
+                                {g.status === 'registration' && (
+                                  <form method="post" style="display:inline" onsubmit={`return confirm('Remove ${r.display_name.replace(/'/g, '')} and their gift?')`}>
                                     <input type="hidden" name="action" value="remove" /><input type="hidden" name="gameId" value={g.id} /><input type="hidden" name="playerId" value={r.id} />
                                     <button class="wf-btn cc-danger cc-small" type="submit">Remove</button>
                                   </form>
-                                </td>
-                              )}
+                                )}
+                              </td>
                             </tr>
                           );
                         })}
@@ -262,6 +285,7 @@ const boardHref = g ? url(`/game${g === games[0] ? '' : '?year=' + g.year}`) : u
   .card { padding: var(--space-6); border-radius: var(--radius-md); background: var(--primary-bg); border: 1px solid var(--primary-border); display: flex; flex-direction: column; gap: var(--space-5); }
   .settings { display: flex; flex-direction: column; gap: var(--space-5); }
   .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-5); }
+  .reset-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
   .field { display: flex; flex-direction: column; gap: var(--space-2); }
   .roster { padding: 0; gap: 0; }
   .roster-head { padding: var(--space-6) var(--space-6) var(--space-4); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3); }

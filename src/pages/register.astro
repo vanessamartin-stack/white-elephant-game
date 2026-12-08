@@ -11,7 +11,7 @@ import { url } from '../lib/url';
 import { PAPERS, RIBBONS, DEFAULT_PAPER, DEFAULT_RIBBON, isValidWrap, wrapColors } from '../lib/wraps';
 
 const signedIn = await getUser(Astro);
-// Registration needs a signed-in user (emailed one-time code), so sign in first.
+// Registration needs a signed-in user (email + PIN), so sign in first.
 if (!signedIn) return Astro.redirect(url('/signin?next=' + encodeURIComponent('/register')), 303);
 const user = signedIn;
 let game: Game | null = null;
