@@ -10,7 +10,7 @@ export interface Game {
   id: number; year: number; name: string; date: string | null; spend_limit: number;
   status: Status; turn_order: number[] | null; state: GameState | null; history: GameState[]; is_demo: boolean;
 }
-export interface Player { id: number; game_id: number; email: string; display_name: string }
+export interface Player { id: number; game_id: number; email: string; display_name: string; sitting_out?: boolean }
 export interface Gift {
   id: number; game_id: number; player_id: number; title: string; source_url: string;
   image_url: string | null; price_confirmed: boolean; wrap_paper: string; wrap_ribbon: string;
@@ -95,7 +95,9 @@ export async function updateSettings(sql: Sql, id: number, name: string, date: s
 }
 
 export async function roster(sql: Sql, gameId: number): Promise<RosterRow[]> {
-  const players = await sql<Player[]>`select id, game_id, email, display_name from players where game_id = ${gameId} order by created_at, id`;
+  // select * so the page still loads if migration 006 (sitting_out) hasn't run yet.
+  const players = (await sql`select * from players where game_id = ${gameId} order by created_at, id`)
+    .map((p: any) => ({ id: p.id, game_id: p.game_id, email: p.email, display_name: p.display_name, sitting_out: !!p.sitting_out })) as Player[];
   const gifts = await sql<Gift[]>`select * from gifts where game_id = ${gameId}`;
   const byPlayer = new Map(gifts.map((g) => [g.player_id, g]));
   return players.map((p) => ({ ...p, gift: byPlayer.get(p.id) || null }));
@@ -130,6 +132,12 @@ export async function removePlayer(sql: Sql, game: Game, playerId: number) {
   await sql`delete from players where id = ${playerId} and game_id = ${game.id}`;
 }
 
+/** Pre-mark a player as sitting out (before the game starts). Needs migration 006. */
+export async function setSittingOut(sql: Sql, game: Game, playerId: number, on: boolean) {
+  if (game.status !== 'registration') throw new Error('Once the game starts, use Not here on the board.');
+  await sql`update players set sitting_out = ${on} where id = ${playerId} and game_id = ${game.id}`;
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -150,14 +158,15 @@ export async function startGame(sql: Sql, game: Game) {
   // Gift numbers on the board are shuffled separately so No. 01 isn't Player 1's gift.
   const gifts = shuffle(rows.map((r) => r.gift!));
   const engine = new WhiteElephant(gifts.map((g) => ({ title: g.title, ref: g.id })), order.map((r) => r.display_name), order.map((r) => r.id));
-  const state = engine.fresh();
+  const state = engine.fresh(order.map((r, i) => (r.sitting_out ? i : -1)).filter((i) => i >= 0));
   const res = await sql`update games set status = 'live', turn_order = ${sql.json(order.map((r) => r.id))},
     state = ${sql.json(state as any)}, history = '[]'::jsonb, updated_at = now()
     where id = ${game.id} and status = 'registration' returning id`;
   if (!res.length) throw new Error('This game has already started.');
 }
 
-export type Move = { type: 'pick'; gift: number } | { type: 'keep' } | { type: 'undo' } | { type: 'skip' } | { type: 'reset' };
+export type Move = { type: 'pick'; gift: number } | { type: 'keep' } | { type: 'undo' }
+  | { type: 'sitout'; player: number } | { type: 'remove'; player: number } | { type: 'reset' };
 
 export async function applyMove(sql: Sql, gameId: number, move: Move): Promise<GameState> {
   return sql.begin(async (tx) => {
@@ -176,7 +185,19 @@ export async function applyMove(sql: Sql, gameId: number, move: Move): Promise<G
     } else {
       if (move.type === 'pick') next = engine.apply(s, Number(move.gift));
       else if (move.type === 'keep') next = engine.keep(s);
-      else if (move.type === 'skip') next = engine.skip(s);
+      else if (move.type === 'sitout') {
+        next = engine.sitOut(s, Number(move.player));
+        if (!next) throw new Error('That player has already had a turn, so they can’t sit out now.');
+      } else if (move.type === 'remove') {
+        const pos = Number(move.player);
+        const pid = s.order?.[pos];
+        const rows = pid == null ? [] : await tx`select id from gifts where player_id = ${pid} and game_id = ${gameId}`;
+        const gift = rows[0] ? s.gifts.find((x) => x.ref === rows[0].id) : undefined;
+        if (!gift) throw new Error('Could not find their gift. Use Sit out instead.');
+        if (gift.opened) throw new Error(nameOf(s, pos) + '’s gift is already open, so it has to stay in the game. Use Sit out instead.');
+        next = engine.remove(s, pos, gift.id);
+        if (!next) throw new Error('That player has already had a turn, so they can’t be removed now.');
+      }
       if (!next) throw new Error('That move is not allowed right now.');
       history = history.concat([s]).slice(-HISTORY_MAX);
     }
@@ -199,7 +220,7 @@ export async function gameResults(sql: Sql, game: Game): Promise<ResultRow[]> {
     const rows = await sql`select g.id, p.display_name from gifts g join players p on p.id = g.player_id where g.id in ${sql(refs)}`;
     for (const r of rows as any[]) givers.set(r.id, r.display_name);
   }
-  return s.gifts.map((g) => ({
+  return s.gifts.filter((g) => !g.removed).map((g) => ({
     num: g.id + 1,
     gift: g.title,
     giver: (g.ref != null && givers.get(g.ref)) || 'Unknown',

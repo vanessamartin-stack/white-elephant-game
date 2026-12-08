@@ -1,10 +1,10 @@
-// Admin-only board moves: { gameId, type: 'pick'|'keep'|'undo'|'skip', gift? }
+// Admin-only board moves: { gameId, type: 'pick'|'keep'|'undo'|'sitout'|'remove', gift?, player? }
 import type { APIRoute } from 'astro';
 import { requireAdmin } from '../../../lib/auth';
 import { withDb } from '../../../lib/db';
 import { applyMove, boardPayload, gameById, type Move } from '../../../lib/games';
 
-const TYPES = ['pick', 'keep', 'undo', 'skip'];
+const TYPES = ['pick', 'keep', 'undo', 'sitout', 'remove'];
 
 export const POST: APIRoute = async (ctx) => {
   const admin = await requireAdmin(ctx);
@@ -13,7 +13,9 @@ export const POST: APIRoute = async (ctx) => {
   try { body = await ctx.request.json(); } catch { return Response.json({ error: 'Bad request.' }, { status: 400 }); }
   const gameId = Number(body?.gameId);
   if (!Number.isInteger(gameId) || !TYPES.includes(body?.type)) return Response.json({ error: 'Bad request.' }, { status: 400 });
-  const move = (body.type === 'pick' ? { type: 'pick', gift: Number(body.gift) } : { type: body.type }) as Move;
+  const move = (body.type === 'pick' ? { type: 'pick', gift: Number(body.gift) }
+    : body.type === 'sitout' || body.type === 'remove' ? { type: body.type, player: Number(body.player) }
+    : { type: body.type }) as Move;
   try {
     const payload = await withDb(async (sql) => {
       await applyMove(sql, gameId, move);
