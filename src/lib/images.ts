@@ -1,9 +1,16 @@
 // Gift image resolving and caching.
-// resolveImageUrl: a direct image URL is used as is; otherwise fetch the page and read og:image.
+// resolveImageUrl: a direct image URL is used as is; otherwise fetch the page and read og:image,
+// then Amazon-specific markup and generic fallbacks.
 // fetchCachedImage: serve from MEDIA R2, fetching and storing on a miss.
 import { getMedia } from './env';
 
-const UA = 'Mozilla/5.0 (compatible; WhiteElephantBot/1.0)';
+const CHROME_VERSION = ['124', '0', '0', '0'].join('.');
+const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VERSION} Safari/537.36`;
+const PAGE_HEADERS = {
+  'user-agent': UA,
+  accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'accept-language': 'en-US,en;q=0.9',
+};
 const MAX_BYTES = 8 * 1024 * 1024;
 const IMG_EXT = /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i;
 
@@ -35,18 +42,70 @@ export function findOgImage(html: string, base: string): string | null {
   return null;
 }
 
-/** Returns a direct image URL for the link, or null when none can be found. */
-export async function resolveImageUrl(source: string): Promise<string | null> {
-  if (!isHttpUrl(source)) return null;
-  if (IMG_EXT.test(new URL(source).pathname)) return source;
+/** Amazon product links become https://www.amazon.com/dp/ASIN, without tracking. Others are unchanged. */
+export function normalizeProductUrl(raw: string): string {
   try {
-    const res = await fetch(source, { headers: { 'user-agent': UA, accept: 'text/html,image/*;q=0.9,*/*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    const u = new URL(raw);
+    if (!/(^|\.)amazon\.[a-z.]+$/i.test(u.hostname)) return raw;
+    const m = u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?]|$)/i);
+    return m ? `https://www.amazon.com/dp/${m[1].toUpperCase()}` : raw;
+  } catch { return raw; }
+}
+
+function abs(u: string | null | undefined, base: string): string | null {
+  if (!u) return null;
+  const s = decode(u.trim());
+  if (!s || s.startsWith('data:')) return null;
+  try { const r = new URL(s, base); return r.protocol === 'https:' || r.protocol === 'http:' ? r.toString() : null; } catch { return null; }
+}
+
+/** Amazon-specific markup, then generic fallbacks, for pages with no og:image. */
+export function findFallbackImage(html: string, base: string): string | null {
+  const imgs = html.match(/<img\b[^>]*>/gi) || [];
+  const landing = imgs.find((t) => /\bid\s*=\s*["']landingImage["']/i.test(t)) || imgs.find((t) => /\bid\s*=\s*["']imgBlkFront["']/i.test(t));
+  if (landing) {
+    const hi = abs(attr(landing, 'data-old-hires'), base);
+    if (hi) return hi;
+    const dyn = attr(landing, 'data-a-dynamic-image');
+    if (dyn) {
+      try {
+        const map = JSON.parse(decode(dyn)) as Record<string, [number, number]>;
+        let best: string | null = null; let area = -1;
+        for (const [k, v] of Object.entries(map)) { const a = (v?.[0] || 0) * (v?.[1] || 0); if (a > area) { area = a; best = k; } }
+        const b = abs(best, base); if (b) return b;
+      } catch { /* skip */ }
+    }
+    const src = abs(attr(landing, 'src'), base);
+    if (src) return src;
+  }
+  const hiRes = html.match(/"hiRes"\s*:\s*"(https:[^"]+)"/);
+  if (hiRes) { const h = abs(hiRes[1].replace(/\\\//g, '/'), base); if (h) return h; }
+  const links = html.match(/<link\b[^>]*>/gi) || [];
+  for (const t of links) {
+    if ((attr(t, 'rel') || '').toLowerCase() === 'image_src') { const h = abs(attr(t, 'href'), base); if (h) return h; }
+  }
+  // First large <img> with stated dimensions of at least 200px.
+  for (const t of imgs.slice(0, 200)) {
+    const w = parseInt(attr(t, 'width') || '0', 10); const h = parseInt(attr(t, 'height') || '0', 10);
+    if (w >= 200 && h >= 200) { const s = abs(attr(t, 'src'), base); if (s && !/\.svg(\?|$)/i.test(s)) return s; }
+  }
+  return null;
+}
+
+/** Returns a direct image URL for the link, or null when none can be found. */
+export async function resolveImageUrl(raw: string): Promise<string | null> {
+  if (!isHttpUrl(raw)) return null;
+  if (IMG_EXT.test(new URL(raw).pathname)) return raw;
+  const source = normalizeProductUrl(raw);
+  try {
+    const res = await fetch(source, { headers: PAGE_HEADERS, redirect: 'follow', signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
     const type = res.headers.get('content-type') || '';
     if (type.startsWith('image/')) { res.body?.cancel(); return res.url || source; }
     if (!type.includes('html')) { res.body?.cancel(); return null; }
     const html = (await res.text()).slice(0, 500_000);
-    return findOgImage(html, res.url || source);
+    const base = res.url || source;
+    return findOgImage(html, base) || findFallbackImage(html, base);
   } catch {
     return null;
   }
@@ -66,7 +125,7 @@ export async function fetchCachedImage(imageUrl: string): Promise<{ body: ArrayB
     if (hit) return { body: hit.body as unknown as ReadableStream, type: hit.httpMetadata?.contentType || 'image/jpeg' };
   }
   try {
-    const res = await fetch(imageUrl, { headers: { 'user-agent': UA, accept: 'image/*' }, redirect: 'follow', signal: AbortSignal.timeout(10000) });
+    const res = await fetch(imageUrl, { headers: { 'user-agent': UA, accept: 'image/avif,image/webp,image/*,*/*;q=0.8', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'follow', signal: AbortSignal.timeout(10000) });
     const type = res.headers.get('content-type') || '';
     if (!res.ok || !type.startsWith('image/')) return null;
     const buf = await res.arrayBuffer();

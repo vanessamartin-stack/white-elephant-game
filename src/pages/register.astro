@@ -192,11 +192,10 @@ const previewImg = me?.gift?.image_url ? url(`/api/gift-image/${me.gift.id}`) : 
                     ? <img src={previewImg} alt="" onerror="this.remove()" />
                     : null}
                   <Icon name="image" size={32} />
-                  <span class="wf-caption">{me?.gift && !me.gift.image_url ? 'No image found. Shows a placeholder.' : 'Image from your link'}</span>
+                  <span class="wf-caption">{me?.gift && !me.gift.image_url ? 'Couldn\'t grab an image. On the product page, right-click the photo → Copy Image Address, and paste that link instead.' : 'Image from your link'}</span>
                 </div>
-                <div style="padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-1)">
+                <div style="padding:var(--space-3)">
                   <span class="wf-paragraph-sm pv-title" id="pv-title">{form.title || 'Your gift name'}</span>
-                  <span class="wf-paragraph-xs" style="color:var(--wf-gray-700)">Held by whoever opened or stole it</span>
                 </div>
               </div>
               <span class="wf-caption" style="color:var(--fg-2)">Opened</span>
