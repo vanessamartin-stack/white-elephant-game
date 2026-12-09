@@ -17,6 +17,14 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    optimizeDeps: {
+      include: ['astro/app/manifest'],
+    },
+    ssr: {
+      optimizeDeps: {
+        include: ['astro/app/manifest'],
+      },
+    },
     build: {
       cssMinify: true,
     },
